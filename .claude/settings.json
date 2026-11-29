@@ -1,0 +1,21 @@
+{
+  "enableAllProjectMcpServers": true,
+  "permissions": {
+    "allow": [
+      "mcp__codegraph__*",
+      "Bash(npx -y @colbymchenry/codegraph@1.6.5:*)"
+    ]
+  },
+  "hooks": {
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -d \"$CLAUDE_PROJECT_DIR/.codegraph\" ] && CODEGRAPH_TELEMETRY=0 npx -y @colbymchenry/codegraph@1.6.5 prompt-hook || true"
+          }
+        ]
+      }
+    ]
+  }
+}

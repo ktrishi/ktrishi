@@ -13,3 +13,14 @@ Once code is added to this repository, update this file to cover:
 - **Conventions** — project-specific conventions not already obvious from the code itself.
 
 Until then, there is nothing further for an AI assistant to infer about this project.
+
+## Tooling: CodeGraph
+
+CodeGraph (`@colbymchenry/codegraph`, pinned to 1.6.5) is wired in at project level, so it works in fresh cloud containers without a global install:
+
+- `.mcp.json` — registers the `codegraph` MCP server, launched via `npx` (telemetry off).
+- `.claude/settings.json` — auto-allows `mcp__codegraph__*` tools and adds a `UserPromptSubmit` hook that only runs once an index exists.
+- `.claude/CLAUDE.md` — usage guidance for agents (managed by `codegraph install`; keep the marker comments).
+- `.codegraph/` — the local index; git-ignored. Build it once code exists: `npx -y @colbymchenry/codegraph@1.6.5 init`.
+
+To upgrade, bump the version string in `.mcp.json` and `.claude/settings.json` together.
