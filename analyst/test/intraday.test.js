@@ -175,3 +175,16 @@ test('a baseline with no change yet falls back to outstanding open interest', ()
   const a = eng.activeOptions(ch, { ...ch }, 25950, { band: 0.015, n: 3 });
   assert.equal(a.mode, 'outstanding'); assert.equal(a.ceChg, null); assert.deepEqual(a.calls.map(x => x.strike), [26000, 25900]);
 });
+
+test('trend stream: one row per bar with price and OI change, build-up, trend at that bar, and flips marked', () => {
+  const c = bars([[26000, 26020, 25990, 26010, 1e5, 1.00e7], [26010, 26030, 26000, 26020, 1e5, 1.00e7], [26020, 26060, 26015, 26050, 1e5, 1.01e7],
+    [26050, 26090, 26045, 26080, 1e5, 1.02e7], [26080, 26120, 26075, 26110, 1e5, 1.03e7], [26110, 26150, 26105, 26140, 1e5, 1.04e7]]);
+  const s = eng.trendStream(c);
+  assert.equal(s.length, 6);
+  assert.equal(s[0].build, 'neutral'); assert.equal(s[0].dPct, null);
+  near(s[2].dPct, (26050 / 26020 - 1) * 100, 1e-9); near(s[2].dOiPct, 1, 1e-9); assert.equal(s[2].build, 'long_buildup');
+  assert.equal(s[5].label, 'Up');
+  const firstUp = s.findIndex(r => r.label === 'Up');
+  assert.ok(firstUp > 0 && s[firstUp].flip, 'the bar where the trend turned is flagged');
+  assert.equal(s.filter(r => r.flip).length, 1);
+});

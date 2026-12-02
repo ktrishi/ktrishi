@@ -168,6 +168,10 @@ tr.hl td { background: var(--surface2); font-weight: 600; }
 .intra { margin-top: 14px; } .chart-box.tall { height: 340px; } .chart-box.short { height: 210px; }
 .kb-alert { margin: 6px 0 0; padding: 5px 9px; border-radius: 8px; font-size: 12.5px; background: var(--surface2); border-left: 3px solid var(--warn); } .kb-alert.bad { border-left-color: var(--bad); } .kb-alert.info { border-left-color: var(--info); }
 .kb-strip, .kb-key { margin-top: 8px; font-size: 12.5px; color: var(--muted); } .kb-strip b { color: var(--ink); }
+.stream table td { font-size: 13.5px; } .stream .pill { font-size: 11.5px; text-transform: none; letter-spacing: 0; }
+.stream tr.st-long_buildup td { background: rgba(31,143,95,.07); } .stream tr.st-short_buildup td { background: rgba(204,62,52,.07); }
+.stream tr.st-short_covering td { background: rgba(47,93,158,.07); } .stream tr.st-long_unwinding td { background: rgba(167,106,11,.08); }
+.stream tr.st-flip td { box-shadow: inset 0 2px 0 var(--accent); } .stream tr.st-live td { font-weight: 600; } .stream tr.st-live td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .det { margin-top: 12px; } .det summary { cursor: pointer; list-style: none; } .det summary::-webkit-details-marker { display: none; } .det summary::before { content: '▸ '; color: var(--muted); } .det[open] summary::before { content: '▾ '; }
 table.compact td, table.compact th { padding-top: 5px; padding-bottom: 5px; } .intra h3 small { font-weight: 400; font-size: 12px; }
 .intra .why, .det .why { margin: 8px 0; padding-left: 0; list-style: none; columns: 2 300px; font-size: 13px; } .intra .why li, .det .why li { margin: 2px 0; }
@@ -816,6 +820,17 @@ function activeOptions(ch, base, spot, { band = 0.015, n = 3 } = {}) {
   const text = lead.length ? `${mode === 'change' ? 'Biggest open-interest change' : 'Largest open interest'}: ${lead.map(x => `${fmt(x.strike)} ${x.type}${x.read ? ` (${x.read}, ${x.view})` : ''}`).join(' and ')}${lead.some(x => x.read) ? `: ${score > 0 ? 'bullish' : score < 0 ? 'bearish' : 'mixed'} read` : ''}` : 'No option volume yet';
   return { mode, strikes: idx.map(i => ch.strikes[i]), ce: idx.map(i => ch.ce[i] || 0), pe: idx.map(i => ch.pe[i] || 0), ceChg: chg('CE'), peChg: chg('PE'), calls, puts, text, view: score > 0 ? 'bullish' : score < 0 ? 'bearish' : 'mixed' };
 }
+// One row per 15-minute bar: price and OI change, build-up, and the trend as it read at that bar (candle inputs only).
+function trendStream(candles) {
+  const c = candles || [], out = []; let prev = null;
+  for (let i = 0; i < c.length; i++) {
+    const b = c[i], p = i ? c[i - 1] : null, sub = c.slice(0, i + 1), t = trendScore({ candles: sub, vwap: vwapOf(sub) });
+    out.push({ ms: b.ms, close: b.close, dPct: p ? (b.close / p.close - 1) * 100 : null, dOiPct: p && p.oi ? (b.oi / p.oi - 1) * 100 : null,
+      build: p ? buildupOf(p, b) : 'neutral', score: t.score, label: t.label, flip: prev != null && t.label !== prev });
+    prev = t.label;
+  }
+  return out;
+}
 /*ENGINE-END*/
 
 // ---------- connector + store
@@ -1128,6 +1143,22 @@ function keyBoard(now) {
   const vix = (S.indices.NIFTY || {}).vix, d0 = S.diary[`NIFTY-${now.date}`], vix0 = d0 && d0.open && d0.open.vix, dv = vix && vix0 ? (vix / vix0 - 1) * 100 : null;
   return `<div class="grid kbs">${panels}</div>${vix ? `<div class="kb-strip">India VIX <b>${vix.toFixed(2)}</b>${dv == null ? '' : ` ${arrowOf(dv)} ${dv >= 0 ? '+' : ''}${dv.toFixed(1)}% since 09:30`}</div>` : ''}`;
 }
+// Trend & build-up stream: one prominent column per index, newest bar first, the forming bar on top as "now".
+function streamCard() {
+  const pc = x => x == null ? '—' : `<span class="${x > 0 ? 'up' : x < 0 ? 'dn' : 'mut'}">${x > 0 ? '+' : ''}${x.toFixed(2)}%</span>`;
+  const row = (r, live) => `<tr class="st-${r.build}${r.flip ? ' st-flip' : ''}${live ? ' st-live' : ''}"><td class="nw">${live ? '<b>now</b>' : tlabel(r.ms)}${r.flip ? ' <span title="trend changed">⚑</span>' : ''}</td><td class="nw"><span class="pill ${BCLS[r.build]}">${BSHORT[r.build]}</span></td><td class="nw"><span class="pill ${TCLS[r.label]}">${r.label}</span> <small class="mut">${r.score >= 0 ? '+' : ''}${(+r.score).toFixed(1)}</small></td>
+    <td class="r">${fmt(r.close)}</td><td class="r">${pc(r.dPct)}</td><td class="r">${pc(r.dOiPct)}</td></tr>`;
+  return `<div class="grid">${UNDERLYINGS.map(u => {
+    const it = S.intra[u.name];
+    if (!it || !it.candles || !it.candles.length) return `<div class="card s6 stream"><h3>${esc(u.label)}: trend & build-up stream</h3><p class="note" style="margin:0">Waiting for today’s first 15-minute bars.</p></div>`;
+    const rows = trendStream(it.candles), last = rows[rows.length - 1], lb = it.candles[it.candles.length - 1];
+    const live = it.forming && it.trend ? { ms: Date.now(), close: it.fut.ltp, dPct: (it.fut.ltp / lb.close - 1) * 100, dOiPct: lb.oi ? (it.fut.oi / lb.oi - 1) * 100 : null,
+      build: buildupOf(lb, it.forming), label: it.trend.label, score: it.trend.score, flip: it.trend.label !== last.label } : null;
+    return `<div class="card s6 stream"><div class="kb-h"><h3>${esc(u.label)}: trend & build-up stream</h3><small class="mut">15-minute futures bars, newest first</small></div>
+      <div class="tw"><table class="compact"><thead><tr><th>Bar</th><th>Build-up</th><th>Trend</th><th class="r">Futures</th><th class="r">Price</th><th class="r">OI</th></tr></thead><tbody>
+      ${live ? row(live, true) : ''}${rows.slice(-12).reverse().map(r => row(r, false)).join('')}</tbody></table></div></div>`;
+  }).join('')}</div>`;
+}
 function activeTop() {
   return `<div class="grid">${UNDERLYINGS.map(u => { const it = S.intra[u.name], a = it && it.active, spot = (S.panels[`${u.name}-${u.kinds[0]}`] || {}).spot;
     const chg = a && a.mode === 'change', d = S.diary[`${u.name}-${ist().date}`], bt = d && d.open && d.open.oi ? tlabel(d.open.oi.ms) : '09:30';
@@ -1156,6 +1187,7 @@ function intradayView() {
   const now = ist(), st = signalStats();
   const det = UNDERLYINGS.map(u => { const it = S.intra[u.name]; return it && it.trend ? detailView(u, it, S.diary[`${u.name}-${now.date}`]) : ''; }).join('');
   return `${keyBoard(now)}
+    <div style="margin-top:12px">${streamCard()}</div>
     <div style="margin-top:12px">${activeTop()}</div>
     <div style="margin-top:12px">${positionsCard(now)}</div>
     ${det}

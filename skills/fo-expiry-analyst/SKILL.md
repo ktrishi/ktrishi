@@ -98,9 +98,10 @@ Follow `references/RUNBOOK.md` step by step. Clone the repo if it is not checked
   Call buying, call short covering, put writing and put unwinding lean bullish; the opposites lean bearish.
 - **Layout (compact):**
   1. The key board (at the very top): per index, trend and score, last flip and update time, one alert line, and 4 tiles (vs VWAP with its 30-minute drift, walls S/R against 09:30, option writing, futures today), plus a slim India VIX line.
-  2. The OI-change graphs, Nifty and Bank Nifty side by side.
-  3. Positions.
-  4. Per-index **details, collapsed by default:** the trend reasons, the last 8 build-up bars, the 3 nearest levels above and below, the futures chart, the top-3 options table, calls vs puts through the day with PCR, any signals, and the last 6 diary rows.
+  2. **Trend & build-up stream** (`trendStream`): Nifty and Bank Nifty side by side, one row per 15-minute bar, newest first, with the forming bar on top as "now". Each row shows the build-up chip, the trend at that bar with its score, futures price, and price and OI change. ⚑ marks a trend change. The last 12 bars are shown.
+  3. The OI-change graphs, Nifty and Bank Nifty side by side.
+  4. Positions.
+  5. Per-index **details, collapsed by default:** the trend reasons, the last 8 build-up bars, the 3 nearest levels above and below, the futures chart, the top-3 options table, calls vs puts through the day with PCR, any signals, and the last 6 diary rows.
 
   The tomorrow bias appears on the key board only after 15:25.
 - **Rishi's positions** come from Kite `portfolio` (`mode: "positions"`, net view), shown live with each strike's distance from spot. A **breach** is a short strike within 0.5% of spot or beyond it. Positions are never stored.
