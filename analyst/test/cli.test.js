@@ -41,6 +41,23 @@ test('settle command writes outcome, scores, post-mortem and weights', () => {
   assert.equal(batch.find(w => w.collection === 'outcomes').data.settlement, 25366.4);
 });
 
+test('settle writes one post-mortem per expiry even when the contract was renamed between resets', () => {
+  const d = tmp(), eng = loadEngine(HTML), ch = sampleChain(eng);
+  const { buildLock, DEFAULT_CONFIG } = require('../engine');
+  const a = buildLock({ chain: ch, nowMs: ch.takenMs, cfg: DEFAULT_CONFIG, overlay: {}, events: [], prevLock: null, slot: '09:40' });
+  const early = { ...a, kind: 'weekly2', key: a.idx + '-weekly2', id: a.id.replace('-monthly-', '-weekly2-'), madeAt: a.madeAt - 864e5, centre: a.centre + 40 };
+  const noIdx = { ...a, idx: undefined, id: undefined, madeAt: a.madeAt - 3600e3, slot: '09:45' };
+  fs.writeFileSync(path.join(d, 'state.json'), JSON.stringify({ locks: [early, noIdx, a], outcomes: {}, scores: [], proposals: [], config: DEFAULT_CONFIG, versions: {} }));
+  fs.writeFileSync(path.join(d, 'candles.json'), JSON.stringify({ NIFTY: [{ date: '2026-11-23', close: 25366.4 }] }));
+  execFileSync('node', [RUN, 'settle', '--state', path.join(d, 'state.json'), '--candles', path.join(d, 'candles.json'), '--now', String(Date.UTC(2026, 10, 24, 4, 10)), '--out', d]);
+  const batch = JSON.parse(fs.readFileSync(path.join(d, 'batch-1.json'), 'utf8')).map(e => ({ ...e, data: JSON.parse(fs.readFileSync(e.file_path, 'utf8')) }));
+  const pms = batch.filter(w => w.collection === 'postmortems');
+  assert.equal(pms.length, 1);
+  assert.equal(pms[0].data.kind, a.kind);
+  assert.equal(pms[0].data.locks, 3);
+  assert.equal(batch.filter(w => w.collection === 'scores').length, 3);
+});
+
 test('lock command rejects a bad chain and writes nothing', () => {
   const d = tmp(), ch = sampleChain(loadEngine(HTML));
   fs.writeFileSync(path.join(d, 'input.json'), JSON.stringify({ nowMs: ch.takenMs, slot: '09:40', chains: [{ ...ch, spot: 30000 }], overlays: {}, events: [] }));

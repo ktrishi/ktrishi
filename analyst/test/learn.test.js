@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { classifyMiss, scoreLock, postmortem, proposals, applyApproved, settleDue } = require('../learn');
+const { classifyMiss, scoreLock, postmortem, resetSummary, proposals, applyApproved, settleDue } = require('../learn');
 const { DEFAULT_CONFIG } = require('../engine');
 
 const L = (o = {}) => ({ id: 'NIFTY-weekly-2026-12-01-2026-11-25-0940', idx: 'NIFTY', kind: 'weekly', expiry: '2026-12-01', date: '2026-11-25', slot: '09:40',
@@ -34,6 +34,18 @@ test('postmortem names the closest signal and the miss', () => {
   assert.equal(pm.closestSignal, 'max_pain');
   assert.match(pm.narrative, /Settled 25,450/);
   assert.equal(pm.lastSlot, '14:45');
+});
+
+test('postmortem tracks every reset, not only the last', () => {
+  const locks = [L({ centre: 25400, band68: [25200, 25600], band90: [25070, 25730] }), L({ madeAt: L().madeAt + 1, slot: '14:45', centre: 25300 }), L({ madeAt: L().madeAt + 2, date: '2026-11-26', slot: '09:40', centre: 25020 })];
+  const r = resetSummary(locks, 25450);
+  assert.equal(r.count, 3);
+  assert.equal(r.first.centre, 25400); assert.equal(r.last.centre, 25020); assert.equal(r.best.centre, 25400);
+  assert.equal(r.held68, 1); assert.equal(r.of68, 3); assert.equal(r.held90, 1);
+  assert.ok(r.drift > 0, 'the last call was further off than the first');
+  const pm = postmortem('NIFTY', '2026-12-01', locks, 25450);
+  assert.equal(pm.resets.count, 3);
+  assert.match(pm.narrative, /Across 3 resets .*resetting hurt.*68% range held at 1 of 3/);
 });
 
 test('settle skips missing candle', () => {

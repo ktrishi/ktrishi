@@ -27,7 +27,7 @@ Rishi is a senior private banker. He wants blunt, risk-first analysis: start eve
 | `locks/*` | Locked predictions, each with model and final centre, ranges, signals, overlay and reasons | Analyst |
 | `outcomes/*` | Settlements | Analyst |
 | `scores/*` | Model, overlay and futures-implied errors, and the miss type | Analyst |
-| `postmortems/*` | Post-mortem cards | Analyst |
+| `postmortems/*` | Post-mortem cards, one per index and expiry, with `resets` (count, first, last and best call, how often the 68% and 90% ranges held). The page draws every reset from `locks/*` | Analyst |
 | `weights/*` | Learned signal weights | Analyst |
 | `analyst/latest` | Events, notes and overlays | Analyst |
 | `proposals/*` | Proposed model changes; Rishi approves or rejects them on the page | Analyst; page sets the status |
@@ -38,6 +38,12 @@ Rishi is a senior private banker. He wants blunt, risk-first analysis: start eve
 | `runs/*` | Run log | Analyst |
 
 Only the analyst writes locks, outcomes, scores, post-mortems, weights and config.
+
+**Resets and renamed contracts.** A contract is renamed as nearer weeklies expire (the 8 Dec Nifty was `weekly2` until 1 Dec, then `weekly`). Always group locks by index and expiry, never by `key` or `kind`: settle writes one post-mortem per expiry over every reset, named after the last lock's kind. Old locks may lack `idx`/`id`; use `underlying` and the document id.
+
+**Track record tab:** per index, a floating-bar chart of each expiry's last locked call with the upper and lower edges of the 68% and 90% ranges, the futures-implied level and the settlement. Open expiries show the latest projection. A table below lists call, both ranges, settlement, error, held 68/90 and number of resets. KPIs include 68% and 90% hit rates (targets ~68% and ~90%).
+
+**Post-mortems tab:** each card shows the narrative and lesson, a chart of every reset (call, spot, both ranges, settlement line), KPIs (resets, first, last and best call errors, how many resets each range held), whether resetting helped or hurt, and a table of every reset with the reason it changed.
 
 ## To run the analyst (scheduled or on request)
 Follow `references/RUNBOOK.md` step by step. Clone the repo if it is not checked out. The run is built to use few tokens, because every model turn re-reads the whole conversation:

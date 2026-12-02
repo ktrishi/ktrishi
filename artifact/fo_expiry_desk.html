@@ -8,7 +8,7 @@
   --bg: #f1f4f7; --surface: #ffffff; --surface2: #f7f9fb; --ink: #0f1a2c; --muted: #5a687b; --line: #dbe2ea;
   --band: #0e1a2e; --band-ink: #e9eef6; --band-muted: #9bb0cc; --accent: #9a6b1c; --focus: #2d5fa8;
   --good: #0b7a5a; --good-soft: #dff3ec; --bad: #b3322a; --bad-soft: #f8e1de; --warn: #a76a0b; --warn-soft: #f9ecd0; --info: #2f5d9e; --info-soft: #e0eaf7;
-  --ce: #2a78d6; --pe: #eb6834; --band68: rgba(42,120,214,.16); --fwd: #6c7a89;
+  --ce: #2a78d6; --pe: #eb6834; --band68: rgba(42,120,214,.16); --band90: rgba(42,120,214,.07); --fwd: #6c7a89;
   --hero: #12233f; --hero-2: #1b3358; --hero-ink: #f3f6fb; --hero-muted: #a9bbd4; --hero-line: #e3b664; --drift: #5ad1e6; --g68: rgba(154,107,28,.55); --g90: rgba(154,107,28,.2); --hero-rule: rgba(255,255,255,.12); --hero-pos: #7fe0bd; --hero-neg: #ffa69c;
   --shadow: 0 1px 2px rgba(15,26,44,.06), 0 4px 14px rgba(15,26,44,.05);
   --serif: 'Newsreader', Georgia, 'Times New Roman', serif; --sans: 'Public Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -17,14 +17,14 @@
   --bg: #0a101c; --surface: #121a2b; --surface2: #172138; --ink: #e8edf5; --muted: #93a1b6; --line: #25314a;
   --band: #070c16; --band-ink: #e9eef6; --band-muted: #8296b3; --accent: #d9a84e; --focus: #7fa8e6;
   --good: #3dc79a; --good-soft: #10332a; --bad: #f07b70; --bad-soft: #3a1a1a; --warn: #e8b04a; --warn-soft: #36290e; --info: #7fa8e6; --info-soft: #14284a;
-  --ce: #3987e5; --pe: #d95926; --band68: rgba(57,135,229,.22); --fwd: #9aa8b8; --g68: rgba(227,182,100,.55); --g90: rgba(227,182,100,.2);
+  --ce: #3987e5; --pe: #d95926; --band68: rgba(57,135,229,.22); --band90: rgba(57,135,229,.09); --fwd: #9aa8b8; --g68: rgba(227,182,100,.55); --g90: rgba(227,182,100,.2);
   --hero: #0f1c33; --hero-2: #17294a; --hero-ink: #eef2f9; --hero-muted: #8fa3c2; --hero-rule: rgba(255,255,255,.10); --hero-pos: #6fd6b0; --hero-neg: #ff9b90;
   --shadow: 0 1px 2px rgba(0,0,0,.4); color-scheme: dark; } }
 :root[data-theme="dark"] {
   --bg: #0a101c; --surface: #121a2b; --surface2: #172138; --ink: #e8edf5; --muted: #93a1b6; --line: #25314a;
   --band: #070c16; --band-ink: #e9eef6; --band-muted: #8296b3; --accent: #d9a84e; --focus: #7fa8e6;
   --good: #3dc79a; --good-soft: #10332a; --bad: #f07b70; --bad-soft: #3a1a1a; --warn: #e8b04a; --warn-soft: #36290e; --info: #7fa8e6; --info-soft: #14284a;
-  --ce: #3987e5; --pe: #d95926; --band68: rgba(57,135,229,.22); --fwd: #9aa8b8; --g68: rgba(227,182,100,.55); --g90: rgba(227,182,100,.2);
+  --ce: #3987e5; --pe: #d95926; --band68: rgba(57,135,229,.22); --band90: rgba(57,135,229,.09); --fwd: #9aa8b8; --g68: rgba(227,182,100,.55); --g90: rgba(227,182,100,.2);
   --hero: #0f1c33; --hero-2: #17294a; --hero-ink: #eef2f9; --hero-muted: #8fa3c2; --hero-rule: rgba(255,255,255,.10); --hero-pos: #6fd6b0; --hero-neg: #ff9b90;
   --shadow: 0 1px 2px rgba(0,0,0,.4); color-scheme: dark; }
 * { box-sizing: border-box; }
@@ -147,6 +147,7 @@ button.lad-row:hover { background: var(--surface2); }
 @media (max-width: 900px) { .hero { grid-template-columns: minmax(0, 1fr); } .hero-side { border-left: 0; padding-left: 0; border-top: 1px solid var(--hero-rule); padding-top: 14px; } }
 @media (max-width: 620px) { .hero { padding: 18px 16px; } }
 .tw { overflow-x: auto; }
+.resets td, .resets th { font-size: 12.5px; padding: 5px 8px; white-space: nowrap; } .resets td.why { white-space: normal; min-width: 180px; } .resets tr.last td { font-weight: 600; } .resets tr.best td:first-child { box-shadow: inset 3px 0 0 var(--good); }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--surface2); white-space: nowrap; }
 td { padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
@@ -1276,7 +1277,7 @@ function render() {
   if (S.tab === 'range') { v.innerHTML = rangeTabView(); hook(); return; }
   if (S.tab === 'track') { v.innerHTML = trackView() + paperView(); drawTrack(); return; }
   if (S.tab === 'analyst') { v.innerHTML = analystView(); return; }
-  if (S.tab === 'pm') { v.innerHTML = pmView(); return; }
+  if (S.tab === 'pm') { v.innerHTML = pmView(); drawPm(); return; }
   if (S.tab === 'props') { v.innerHTML = propView(); v.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => decide(b.dataset.id, b.dataset.dec)); return; }
   if (S.tab === 'method') { v.innerHTML = methodView(); return; }
   const u = UNDERLYINGS.find(x => x.name === S.tab) || UNDERLYINGS[0];
@@ -1380,7 +1381,7 @@ function panelView(p, now) {
       <div class="range-lab"><span><b style="color:var(--hero-ink)">68%</b> range ${fmt(pr.band68[0])} – ${fmt(pr.band68[1])} (gold band)</span><span><b style="color:var(--hero-ink)">90%</b> range ${fmt(pr.band90[0])} – ${fmt(pr.band90[1])} (faint band)</span></div>${driftLab}` : '';
   const tdl = (() => { let n = 0; const d = new Date(now.date + 'T00:00:00Z'), e = new Date(p.expiry + 'T00:00:00Z'); while (d < e) { d.setUTCDate(d.getUTCDate() + 1); const w = d.getUTCDay(); if (w > 0 && w < 6) n++; } return n; })();
   const probs = Object.entries(pr.probs).map(([k, v]) => [+k, v]).sort((a, b) => b[0] - a[0]);
-  const locks = Object.values(S.locks).filter(l => l.key === p.key && l.expiry === p.expiry).sort((a, b) => b.madeAt - a.madeAt);
+  const locks = locksFor(p.underlying || p.key.split('-')[0], p.expiry).reverse();
   const delta = (pr.centre - p.spot) / p.spot * 100;
   return `
   ${stale ? `<div class="banner">This data is from ${tlabel(p.dataMs)} IST, more than 10 minutes old. Press Refresh.</div>` : ''}
@@ -1425,7 +1426,7 @@ function panelView(p, now) {
   </div>
   <div class="sec-h"><h2>Reassessments</h2><p>Locked by the scheduled analyst at 09:40 and 14:45 on trading days.</p></div>
   <div class="grid">
-    <div class="card s7"><h3>Prediction through the series</h3><div class="sub">Expected settlement and its 68% range at each locked reassessment</div>
+    <div class="card s7"><h3>Prediction through the series</h3><div class="sub">Expected settlement with its 68% and 90% ranges (upper and lower) at each locked reassessment</div>
       ${locks.length ? '<div class="chart-box"><canvas id="driftChart" role="img" aria-label="Locked predictions over time"></canvas></div>' : '<p class="note">No locked reassessment yet for this expiry. The analyst locks one at 09:40 and 14:45 on trading days.</p>'}</div>
     <div class="card s5"><h3>Reassessment log</h3><div class="sub">Why the view changed</div>
       <div class="log">${locks.length ? locks.map(l => `<div><span class="t">${dlabel(l.date)}<br>${l.slot}</span><span><b>${fmt(l.centre)}</b> · <span class="${l.changed ? 'chg' : 'mut'}">${esc(l.reason)}</span></span></div>`).join('') : '<p class="note">Nothing locked yet.</p>'}</div></div>
@@ -1453,12 +1454,11 @@ function drawCharts(p) {
   }
   const dc = document.getElementById('driftChart');
   if (dc) {
-    const L = Object.values(S.locks).filter(l => l.key === p.key && l.expiry === p.expiry).sort((a, b) => a.madeAt - b.madeAt);
+    const L = locksFor(p.underlying || p.key.split('-')[0], p.expiry);
     const o = JSON.parse(JSON.stringify(base, (k, v) => typeof v === 'function' ? undefined : v));
-    o.plugins.tooltip = base.plugins.tooltip; o.scales.y.ticks.callback = v => fmt(v); o.plugins.legend.labels.filter = i => i.text !== '68% low';
+    o.plugins.tooltip = base.plugins.tooltip; o.scales.y.ticks.callback = v => fmt(v); o.plugins.legend.labels.filter = i => !/ low$/.test(i.text);
     S.charts.drift = new Chart(dc, { type: 'line', data: { labels: L.map(l => dlabel(l.date) + ' ' + l.slot), datasets: [
-      { label: '68% low', data: L.map(l => l.band68 ? l.band68[0] : null), borderWidth: 0, pointRadius: 0, fill: false },
-      { label: '68% range', data: L.map(l => l.band68 ? l.band68[1] : null), borderWidth: 0, pointRadius: 0, backgroundColor: css('--band68'), fill: '-1' },
+      ...bandLines(L),
       { label: 'Expected settlement', data: L.map(l => l.centre), borderColor: css('--ce'), backgroundColor: css('--ce'), borderWidth: 2, pointRadius: 4 },
       { label: 'Spot', data: L.map(l => l.spot), borderColor: css('--fwd'), borderDash: [5, 4], borderWidth: 2, pointRadius: 0 }] }, options: o });
   }
@@ -1622,10 +1622,47 @@ function ovNote(pr) {
 const MISS = { in_range: ['In range', 'p-good'], event_shock: ['Event shock', 'p-bad'], trend_breakout: ['Trend breakout', 'p-bad'], vol_surprise: ['Bigger move than priced', 'p-bad'],
   vol_overpriced: ['Smaller move, centre off', 'p-warn'], other_miss: ['Miss, no pattern', 'p-warn'], no_range: ['No range', 'p-neutral'] };
 const missPill = m => { const x = MISS[m] || [m, 'p-neutral']; return `<span class="pill ${x[1]}">${esc(x[0])}</span>`; };
+const lockIdx = l => l.idx || l.underlying;
+// every reset of one expiry, oldest first: a contract is renamed as nearer weeklies expire (weekly2 becomes weekly), so match on index and expiry, not the contract key
+function locksFor(idx, expiry) { return Object.values(S.locks).filter(l => lockIdx(l) === idx && l.expiry === expiry).sort((a, b) => a.madeAt - b.madeAt); }
 function lastLockPerExpiry(idx) {
   const m = new Map();
-  for (const l of Object.values(S.locks).filter(l => l.underlying === idx).sort((a, b) => a.madeAt - b.madeAt)) m.set(l.expiry, l);
+  for (const l of Object.values(S.locks).filter(l => lockIdx(l) === idx).sort((a, b) => a.madeAt - b.madeAt)) m.set(l.expiry, l);
   return m;
+}
+const bnd = (b, i) => b ? b[i] : null;
+const inB = (b, x) => b && x != null ? x >= b[0] && x <= b[1] : null;
+const errP = (c, x) => c == null || x == null ? null : (c - x) / x * 100;
+const sgn = x => x == null || !isFinite(x) ? '—' : (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(2) + '%';
+const heldPill = (h, t) => h == null ? '<span class="mut">—</span>' : `<span class="pill ${h ? 'p-good' : 'p-bad'}">${t} ${h ? '✓' : '✗'}</span>`;
+const bandTxt = b => b ? `${fmt(b[0])}–${fmt(b[1])}` : '—';
+// upper and lower lines of the 68% and 90% ranges, filled between; legend shows one entry per range
+function bandLines(L) {
+  const ce = css('--ce');
+  return [
+    { label: '90% low', data: L.map(l => bnd(l.band90, 0)), borderColor: ce, borderWidth: 1, borderDash: [2, 3], pointRadius: 0, fill: false },
+    { label: '90% range', data: L.map(l => bnd(l.band90, 1)), borderColor: ce, borderWidth: 1, borderDash: [2, 3], pointRadius: 0, backgroundColor: css('--band90'), fill: '-1' },
+    { label: '68% low', data: L.map(l => bnd(l.band68, 0)), borderColor: ce, borderWidth: 1, pointRadius: 0, fill: false },
+    { label: '68% range', data: L.map(l => bnd(l.band68, 1)), borderColor: ce, borderWidth: 1, pointRadius: 0, backgroundColor: css('--band68'), fill: '-1' }];
+}
+// one row per expiry: the last call before a settled expiry, or the latest projection for an open one
+function trackRows(idx) {
+  const last = lastLockPerExpiry(idx);
+  return [...last.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([e, l]) => {
+    const o = Object.values(S.outcomes).find(x => (x.idx || x.underlying) === idx && x.expiry === e), st = o ? o.settlement : null;
+    return { e, l, o, st, err: errP(l.centre, st), in68: inB(l.band68, st), in90: inB(l.band90, st), n: locksFor(idx, e).length };
+  }).filter(r => r.o || r.e >= ist().date).slice(-14);
+}
+// the reset path of one settled expiry, with each call scored against the settlement
+function resetPath(idx, expiry, settle) {
+  const L = locksFor(idx, expiry).map(l => ({ l, err: errP(l.centre, settle), in68: inB(l.band68, settle), in90: inB(l.band90, settle) }));
+  if (!L.length) return null;
+  const sc = L.filter(r => r.err != null), best = sc.length ? sc.reduce((a, r) => Math.abs(r.err) < Math.abs(a.err) ? r : a) : null;
+  const first = L[0], lastR = L[L.length - 1], r68 = L.filter(r => r.in68 != null), r90 = L.filter(r => r.in90 != null);
+  const wid = r => r.l.band68 ? r.l.band68[1] - r.l.band68[0] : null;
+  return { L, best, first, last: lastR, h68: r68.filter(r => r.in68).length, n68: r68.length, h90: r90.filter(r => r.in90).length, n90: r90.length,
+    drift: first.err != null && lastR.err != null ? Math.abs(lastR.err) - Math.abs(first.err) : null,
+    narrow: wid(first) && wid(lastR) ? wid(lastR) / wid(first) : null };
 }
 function analystView() {
   const a = S.analyst, last = (S.runs || [])[0];
@@ -1650,42 +1687,78 @@ function trackView() {
     const rows = [...per.values()];
     const m = f => { const xs = rows.filter(r => r[f] != null); return xs.length ? xs.reduce((a, r) => a + Math.abs(r[f]), 0) / xs.length : NaN; };
     const cov = rows.filter(r => r.in68 != null), hits = cov.filter(r => r.in68).length;
+    const cov90 = rows.filter(r => r.in90 != null), hits90 = cov90.filter(r => r.in90).length, tr = trackRows(u.name);
     out.push(`<div class="sec-h"><h2>${u.label}</h2><p>${rows.length ? rows.length + ' settled expir' + (rows.length === 1 ? 'y' : 'ies') + ', last locked call of each' : 'No settled expiry yet'}</p></div>`);
-    if (!rows.length) { out.push('<div class="card note">The chart and scores start after the first expiry with a locked prediction settles. The analyst settles it at 09:40 the next trading day.</div>'); continue; }
+    if (!rows.length) { out.push('<div class="card note">Scores start after the first expiry with a locked prediction settles. The analyst settles it at 09:40 the next trading day.</div>' + trackCard(u, tr)); continue; }
     const mf = m('errPct'), mm = m('modelErrPct'), mu = m('futErrPct');
     out.push(`<div class="kpis">${kpi('With analyst', mf.toFixed(2) + '%', 'Mean absolute error')}${kpi('Model alone', mm.toFixed(2) + '%', mf <= mm ? 'Analyst helping' : 'Analyst hurting')}${kpi('Futures price', mu.toFixed(2) + '%', mf < mu ? '<span class="up">Beaten</span>' : '<span class="down">Not beaten yet</span>')}
-      ${kpi('68% range held', cov.length ? Math.round(hits / cov.length * 100) + '%' : '—', `${hits} of ${cov.length} · target ~68%`)}${kpi('Pin held', Math.round(rows.filter(r => r.pinHeld).length / rows.length * 100) + '%', 'Within a strike of max pain or gamma pin')}${kpi('Expiries', rows.length, '')}</div>`);
-    out.push(`<div class="card" style="margin-top:14px"><h3>Predictions vs settlement</h3><div class="sub">Last locked call before each expiry, its 68% range, the futures price at that time and where the index actually settled</div><div class="chart-box"><canvas id="track-${u.name}" role="img" aria-label="${u.label} predictions versus settlements"></canvas></div></div>`);
+      ${kpi('68% range held', cov.length ? Math.round(hits / cov.length * 100) + '%' : '—', `${hits} of ${cov.length} · target ~68%`)}${kpi('90% range held', cov90.length ? Math.round(hits90 / cov90.length * 100) + '%' : '—', `${hits90} of ${cov90.length} · target ~90%`)}${kpi('Pin held', Math.round(rows.filter(r => r.pinHeld).length / rows.length * 100) + '%', 'Within a strike of max pain or gamma pin')}${kpi('Expiries', rows.length, '')}</div>`);
+    out.push(trackCard(u, tr));
   }
   out.push(`<div class="sec-h"><h2>Signal weights in use</h2><p>Learned from settled expiries, at most 1/11th of the way per expiry. Approved proposals also apply here.</p></div><div class="card"><div class="tw"><table><thead><tr><th>Index · stage</th>${SIGNALS.map(k => `<th class="r">${NAMES[k]}</th>`).join('')}<th>Source</th></tr></thead><tbody>
     ${UNDERLYINGS.flatMap(u => Object.keys(PRIOR).map(b => { const w = applyConfig(weightSet(u.name, b), S.config, u.name); return `<tr><td class="nw">${u.label} · ${BUCKET[b]}</td>${SIGNALS.map(k => `<td class="r">${w.weights[k] == null ? '—' : pct(w.weights[k])}</td>`).join('')}<td>${w.source === 'prior' ? 'starting guess' : 'learned'}</td></tr>`; })).join('')}</tbody></table></div></div>`);
   return out.join('');
 }
+function trackCard(u, tr) {
+  if (!tr.length) return '';
+  return `<div class="card" style="margin-top:14px"><h3>Projected 68% and 90% ranges vs settlement</h3><div class="sub">Each expiry's last locked call with the upper and lower edge of both ranges. Settled expiries show where the index closed; open expiries show the latest projection.</div>
+    <div class="chart-box"><canvas id="track-${u.name}" role="img" aria-label="${u.label} projected 68% and 90% ranges versus settlements"></canvas></div>
+    <div class="tw" style="margin-top:10px"><table class="resets"><thead><tr><th>Expiry</th><th class="r">Call</th><th class="r">68% lower–upper</th><th class="r">90% lower–upper</th><th class="r">Settled</th><th class="r">Error</th><th>Held</th><th class="r">Resets</th></tr></thead><tbody>
+    ${tr.slice().reverse().map(r => `<tr><td>${dlabel(r.e)}${r.o ? '' : ' <span class="pill p-info">open</span>'}</td><td class="r">${fmt(r.l.centre)}</td><td class="r">${bandTxt(r.l.band68)}</td><td class="r">${bandTxt(r.l.band90)}</td><td class="r">${r.o ? fmt(r.st) : '—'}</td><td class="r">${r.o ? sgn(r.err) : '—'}</td><td>${r.o ? heldPill(r.in68, '68') + ' ' + heldPill(r.in90, '90') : '<span class="mut">pending</span>'}</td><td class="r">${r.n}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
 function drawTrack() {
   if (typeof Chart === 'undefined') return;
-  const tick = css('--muted'), grid = css('--line');
+  const tick = css('--muted'), grid = css('--line'), ce = css('--ce');
   for (const u of UNDERLYINGS) {
     const cv = document.getElementById('track-' + u.name); if (!cv) continue;
-    const last = lastLockPerExpiry(u.name);
-    const rows = Object.values(S.outcomes).filter(o => o.underlying === u.name && last.has(o.expiry)).sort((a, b) => a.expiry.localeCompare(b.expiry)).map(o => ({ o, l: last.get(o.expiry) }));
-    S.charts['track' + u.name] = new Chart(cv, { type: 'line', data: { labels: rows.map(r => dlabel(r.o.expiry)), datasets: [
-      { label: '68% low', data: rows.map(r => r.l.band68 ? r.l.band68[0] : null), borderWidth: 0, pointRadius: 0, fill: false },
-      { label: '68% range', data: rows.map(r => r.l.band68 ? r.l.band68[1] : null), borderWidth: 0, pointRadius: 0, backgroundColor: css('--band68'), fill: '-1' },
-      { label: 'Predicted', data: rows.map(r => r.l.centre), borderColor: css('--ce'), backgroundColor: css('--ce'), borderWidth: 2, pointRadius: 4 },
-      { label: 'Futures-implied at lock', data: rows.map(r => r.l.forward ?? r.l.future), borderColor: css('--fwd'), borderDash: [5, 4], borderWidth: 2, pointRadius: 0 },
-      { label: 'Settlement', data: rows.map(r => r.o.settlement), borderColor: css('--pe'), backgroundColor: css('--pe'), showLine: false, pointRadius: 6, pointStyle: 'rectRot' }] },
+    const rows = trackRows(u.name);
+    const rng = (b) => b ? [b[0], b[1]] : null;
+    S.charts['track' + u.name] = new Chart(cv, { type: 'bar', data: { labels: rows.map(r => dlabel(r.e) + (r.o ? '' : ' (open)')), datasets: [
+      { label: '90% range', data: rows.map(r => rng(r.l.band90)), backgroundColor: css('--band90'), borderColor: ce, borderWidth: 1, grouped: false, barPercentage: .4, order: 3 },
+      { label: '68% range', data: rows.map(r => rng(r.l.band68)), backgroundColor: css('--band68'), borderColor: ce, borderWidth: 1, grouped: false, barPercentage: .4, order: 2 },
+      { type: 'line', label: 'Predicted', data: rows.map(r => r.l.centre), borderColor: ce, backgroundColor: ce, showLine: false, pointRadius: 5, pointStyle: 'line', borderWidth: 3, order: 1 },
+      { type: 'line', label: 'Futures-implied at lock', data: rows.map(r => r.l.forward ?? r.l.future), borderColor: css('--fwd'), backgroundColor: css('--fwd'), showLine: false, pointRadius: 4, pointStyle: 'triangle', order: 1 },
+      { type: 'line', label: 'Settlement', data: rows.map(r => r.st), borderColor: css('--pe'), backgroundColor: css('--pe'), showLine: false, pointRadius: 7, pointStyle: 'rectRot', order: 0 }] },
       options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { labels: { color: tick, boxWidth: 10, boxHeight: 10, filter: i => i.text !== '68% low' } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${fmt(c.parsed.y)}` } } },
-        scales: { x: { grid: { display: false }, ticks: { color: tick } }, y: { grid: { color: grid }, border: { display: false }, ticks: { color: tick, callback: v => fmt(v) } } } } });
+        plugins: { legend: { labels: { color: tick, boxWidth: 10, boxHeight: 10 } }, tooltip: { callbacks: { label: c => Array.isArray(c.raw) ? `${c.dataset.label}: ${fmt(c.raw[0])}–${fmt(c.raw[1])}` : `${c.dataset.label}: ${c.parsed.y == null ? '—' : fmt(c.parsed.y)}` } } },
+        scales: { x: { grid: { display: false }, ticks: { color: tick, maxRotation: 0, autoSkipPadding: 8 } }, y: { beginAtZero: false, grid: { color: grid }, border: { display: false }, ticks: { color: tick, callback: v => fmt(v) } } } } });
   }
 }
 function pmView() {
   const pms = (S.postmortems || []).sort((a, b) => b.expiry.localeCompare(a.expiry));
   if (!pms.length) return '<div class="card empty">No post-mortems yet. After each expiry the analyst scores its calls, names the type of miss and writes the lesson here.</div>';
-  return `<div class="grid">${pms.map(p => `<div class="card s6"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline">
-    <h3>${esc((UNDERLYINGS.find(u => u.name === p.idx) || {}).label || p.idx)} ${esc(p.kind || '')} · ${dlabel(p.expiry)}</h3><span>${missPill(p.miss)}${p.pinHeld ? ' <span class="pill p-info">Pin held</span>' : ''}</span></div>
-    <div class="sub">Settled ${fmt(p.settlement)} · last call ${fmt(p.centre)} (${(p.errPct || 0).toFixed(2)}%) · futures ${(p.futErrPct || 0).toFixed(2)}% · overlay ${esc(p.overlayEffect || '')}</div>
-    <p style="margin:0 0 8px">${esc(p.narrative)}</p><div class="banner info" style="margin:0"><b>Lesson.</b> ${esc(p.lesson || '')}</div></div>`).join('')}</div>`;
+  return `<div class="grid">${pms.map(p => {
+    const rp = resetPath(p.idx, p.expiry, p.settlement);
+    const head = `<div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline">
+      <h3>${esc((UNDERLYINGS.find(u => u.name === p.idx) || {}).label || p.idx)} ${esc(p.kind || '')} · ${dlabel(p.expiry)}</h3><span>${missPill(p.miss)}${p.pinHeld ? ' <span class="pill p-info">Pin held</span>' : ''}</span></div>
+      <div class="sub">Settled ${fmt(p.settlement)} · last call ${fmt(p.centre)} (${(p.errPct || 0).toFixed(2)}%) · futures ${(p.futErrPct || 0).toFixed(2)}% · overlay ${esc(p.overlayEffect || '')}</div>`;
+    const story = `<p style="margin:0 0 8px">${esc(p.narrative)}</p><div class="banner info" style="margin:0"><b>Lesson.</b> ${esc(p.lesson || '')}</div>`;
+    if (!rp) return `<div class="card s6">${head}${story}</div>`;
+    const lbl = r => `${dlabel(r.l.date)} ${esc(r.l.slot || '')}`;
+    const summary = `<div class="kpis" style="margin:10px 0">${kpi('Resets', rp.L.length, `${lbl(rp.first)} → ${lbl(rp.last)}`)}${kpi('First call', sgn(rp.first.err), fmt(rp.first.l.centre))}${kpi('Last call', sgn(rp.last.err), fmt(rp.last.l.centre))}
+      ${kpi('Best call', rp.best ? sgn(rp.best.err) : '—', rp.best ? fmt(rp.best.l.centre) + ' · ' + lbl(rp.best) : '')}${kpi('68% held', rp.n68 ? rp.h68 + ' of ' + rp.n68 : '—', 'resets whose range held')}${kpi('90% held', rp.n90 ? rp.h90 + ' of ' + rp.n90 : '—', 'resets whose range held')}</div>
+      <p class="note" style="margin:0 0 8px">${rp.drift == null ? '' : Math.abs(rp.drift) < 0.05 ? 'Resetting made little difference: the last call was about as close as the first.' : rp.drift < 0 ? `Resetting helped: the last call was ${Math.abs(rp.drift).toFixed(2)} percentage points closer to the settlement than the first.` : `Resetting hurt: the last call was ${rp.drift.toFixed(2)} percentage points further from the settlement than the first.`}${rp.narrow ? ` The 68% range ${rp.narrow < 1 ? 'narrowed to ' + Math.round(rp.narrow * 100) + '% of its first width' : 'widened to ' + Math.round(rp.narrow * 100) + '% of its first width'} as expiry neared.` : ''}</p>`;
+    const table = `<div class="tw"><table class="resets"><thead><tr><th>Reset</th><th class="r">Spot</th><th class="r">Call</th><th class="r">Error</th><th class="r">68% lower–upper</th><th class="r">90% lower–upper</th><th>Held</th><th>Why it changed</th></tr></thead><tbody>
+      ${rp.L.slice().reverse().map(r => `<tr class="${r === rp.last ? 'last' : ''}${r === rp.best ? ' best' : ''}"><td>${lbl(r)}${r.l.kind && r.l.kind !== p.kind ? ` <small class="mut">as ${esc(r.l.kind)}</small>` : ''}</td><td class="r">${fmt(r.l.spot)}</td><td class="r">${fmt(r.l.centre)}</td><td class="r">${sgn(r.err)}</td><td class="r">${bandTxt(r.l.band68)}</td><td class="r">${bandTxt(r.l.band90)}</td><td>${heldPill(r.in68, '68')} ${heldPill(r.in90, '90')}</td><td class="why">${esc(r.l.reason || '')}</td></tr>`).join('')}</tbody></table></div>
+      <p class="note" style="margin:6px 0 0">Newest first. Bold row = the last call (the one scored above); green edge = the call closest to the settlement.</p>`;
+    return `<div class="card s12">${head}<div class="grid" style="margin-top:6px"><div class="s5">${story}</div><div class="s7"><div class="chart-box short"><canvas id="pm-${esc(p.id)}" role="img" aria-label="Every reset of this expiry with its 68% and 90% ranges against the settlement"></canvas></div></div></div>${summary}${table}</div>`;
+  }).join('')}</div>`;
+}
+function drawPm() {
+  if (typeof Chart === 'undefined') return;
+  const tick = css('--muted'), grid = css('--line');
+  for (const p of S.postmortems || []) {
+    const cv = document.getElementById('pm-' + p.id), rp = cv && resetPath(p.idx, p.expiry, p.settlement); if (!rp) continue;
+    const L = rp.L.map(r => r.l);
+    S.charts['pm' + p.id] = new Chart(cv, { type: 'line', data: { labels: L.map(l => dlabel(l.date).replace(/^\w+,? /, '') + ' ' + (l.slot || '')), datasets: [
+      ...bandLines(L),
+      { label: 'Call', data: L.map(l => l.centre), borderColor: css('--ce'), backgroundColor: css('--ce'), borderWidth: 2, pointRadius: 3 },
+      { label: 'Spot', data: L.map(l => l.spot), borderColor: css('--fwd'), borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0 },
+      { label: 'Settled', data: L.map(() => p.settlement), borderColor: css('--pe'), borderWidth: 2, pointRadius: 0 }] },
+      options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { labels: { color: tick, boxWidth: 10, boxHeight: 10, filter: i => !/ low$/.test(i.text) } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${c.parsed.y == null ? '—' : fmt(c.parsed.y)}` } } },
+        scales: { x: { grid: { display: false }, ticks: { color: tick, maxRotation: 0, autoSkipPadding: 8 } }, y: { grid: { color: grid }, border: { display: false }, ticks: { color: tick, callback: v => fmt(v) } } } } });
+  }
 }
 function propView() {
   const ps = (S.proposals || []).sort((a, b) => (a.status === 'pending' ? 0 : 1) - (b.status === 'pending' ? 0 : 1) || (b.createdMs || 0) - (a.createdMs || 0));

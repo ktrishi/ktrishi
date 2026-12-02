@@ -53,6 +53,21 @@ function scoreLock(lock, settle) {
 
 const NAMES = { forward: 'futures-implied', max_pain: 'max pain', wall_centre: 'OI walls', gamma_pin: 'gamma pin', pcr: 'PCR tilt', momentum: 'momentum', pivot: 'pivot' };
 
+// every reset of the expiry, not just the last: was the first call better, which was best, how often each range held
+function resetSummary(locks, settle) {
+  const L = [...locks].sort((a, b) => a.madeAt - b.madeAt).map(l => ({ when: `${l.date} ${l.slot}`, centre: l.centre, err: pct(l.centre, settle), in68: inside(l.band68, settle), in90: inside(l.band90, settle) }));
+  if (!L.length) return null;
+  const best = L.reduce((a, r) => Math.abs(r.err) < Math.abs(a.err) ? r : a);
+  const n68 = L.filter(r => r.in68 != null), n90 = L.filter(r => r.in90 != null);
+  return { count: L.length, first: L[0], last: L[L.length - 1], best, held68: n68.filter(r => r.in68).length, of68: n68.length, held90: n90.filter(r => r.in90).length, of90: n90.length,
+    drift: Math.abs(L[L.length - 1].err) - Math.abs(L[0].err) };
+}
+function resetLine(locks, settle) {
+  const r = resetSummary(locks, settle); if (!r || r.count < 2) return '';
+  const verdict = Math.abs(r.drift) < 0.05 ? 'resetting made little difference' : r.drift < 0 ? 'resetting helped' : 'resetting hurt';
+  return `Across ${r.count} resets (${r.first.when} to ${r.last.when}): first call ${fmt(r.first.centre)} (${r.first.err.toFixed(2)}%), best ${fmt(r.best.centre)} at ${r.best.when} (${r.best.err.toFixed(2)}%); ${verdict}. The 68% range held at ${r.held68} of ${r.of68} resets, the 90% range at ${r.held90} of ${r.of90}.`;
+}
+
 function postmortem(idx, expiry, locks, settle) {
   const last = [...locks].sort((a, b) => a.madeAt - b.madeAt).pop();
   const s = scoreLock(last, settle);
@@ -65,10 +80,11 @@ function postmortem(idx, expiry, locks, settle) {
     `Futures-implied level at that time: ${fmt(last.forward ?? s.future)} (error ${s.futErrPct.toFixed(2)}%). The analyst overlay ${overlayEffect}.`,
     closest ? `Closest signal: ${NAMES[closest[0]] || closest[0]} (${closest[1].toFixed(2)}%).` : '',
     s.pinHeld ? `The pin held: the settlement was within one strike of max pain or the gamma pin.` : '',
+    resetLine(locks, settle),
   ].filter(Boolean);
   return { id: `${idx}-${expiry}`, idx, expiry, settlement: settle, lastSlot: last.slot, lastDate: last.date, centre: last.centre,
     errPct: s.errPct, modelErrPct: s.modelErrPct, futErrPct: s.futErrPct, in68: s.in68, miss: s.miss, pinHeld: s.pinHeld,
-    closestSignal: closest ? closest[0] : null, overlayEffect, narrative: parts.join(' '), lesson: LESSON[s.miss], locks: locks.length };
+    closestSignal: closest ? closest[0] : null, overlayEffect, narrative: parts.join(' '), lesson: LESSON[s.miss], locks: locks.length, resets: resetSummary(locks, settle) };
 }
 
 function settleDue(locks, outcomes, candles, now) {
@@ -156,4 +172,4 @@ function settleTrade(t, settle) {
 // Same count the page uses: shared from the engine block.
 const paperRecord = (scores, idx) => ENG().paperRecord(scores, idx);
 
-module.exports = { classifyMiss, scoreLock, postmortem, settleDue, proposals, applyApproved, settleTrade, paperRecord, LESSON };
+module.exports = { classifyMiss, scoreLock, postmortem, resetSummary, settleDue, proposals, applyApproved, settleTrade, paperRecord, LESSON };
