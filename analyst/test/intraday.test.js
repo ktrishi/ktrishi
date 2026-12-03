@@ -188,3 +188,24 @@ test('trend stream: one row per bar with price and OI change, build-up, trend at
   assert.ok(firstUp > 0 && s[firstUp].flip, 'the bar where the trend turned is flagged');
   assert.equal(s.filter(r => r.flip).length, 1);
 });
+
+test('marketStats: max pain, PCR, walls and straddle on the wide chain', () => {
+  const opts = [];
+  const add = (strike, type, oi, ltp, volume = 0) => opts.push({ strike, type, oi, ltp, volume });
+  add(100, 'PE', 500, 1, 50); add(100, 'CE', 10, 21, 5);
+  add(110, 'PE', 200, 3, 40); add(110, 'CE', 100, 12, 20);
+  add(120, 'PE', 50, 9, 10); add(120, 'CE', 400, 5, 60);
+  const m = eng.marketStats(opts, 111, 111);
+  // payout at 100: CE 0 + PE (110-100)*200 + (120-100)*50 = 3000; at 110: CE 10*10 + PE 10*50 = 600; at 120: CE 10*20 + 100*10 + PE 0 = 1200
+  assert.deepEqual(m.pain, [3000, 600, 1200]);
+  assert.equal(m.maxPain, 110);
+  assert.equal(m.pcrOi.toFixed(4), (750 / 510).toFixed(4));
+  assert.equal(m.pcrVol, 100 / 85);
+  assert.deepEqual(m.putWall, { strike: 100, oi: 500 });
+  assert.deepEqual(m.callWall, { strike: 120, oi: 400 });
+  assert.equal(m.atm, 110); assert.equal(m.straddle, 15); assert.equal(m.lo, 95); assert.equal(m.hi, 125);
+  assert.equal(eng.marketStats([], 100, 100), null);
+  assert.match(eng.pcrRead(1.4), /put-heavy/); assert.match(eng.pcrRead(0.6), /call-heavy/);
+  const d = eng.mktDaysOf([{ date: '2026-12-01', maxPain: 1 }, { date: '2026-12-02', maxPain: 2 }], '2026-12-02', m);
+  assert.equal(d.length, 2); assert.equal(d[1].maxPain, 110);
+});

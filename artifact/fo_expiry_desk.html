@@ -147,6 +147,7 @@ button.lad-row:hover { background: var(--surface2); }
 @media (max-width: 900px) { .hero { grid-template-columns: minmax(0, 1fr); } .hero-side { border-left: 0; padding-left: 0; border-top: 1px solid var(--hero-rule); padding-top: 14px; } }
 @media (max-width: 620px) { .hero { padding: 18px 16px; } }
 .tw { overflow-x: auto; }
+.blk { display: block; font-size: 11.5px; line-height: 1.35; margin-top: 1px; } table.gauges td { vertical-align: top; white-space: nowrap; } table.gauges td small.blk { white-space: nowrap; }
 .resets td, .resets th { font-size: 12.5px; padding: 5px 8px; white-space: nowrap; } .resets td.why { white-space: normal; min-width: 180px; } .resets tr.last td { font-weight: 600; } .resets tr.best td:first-child { box-shadow: inset 3px 0 0 var(--good); }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th { text-align: left; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--surface2); white-space: nowrap; }
@@ -832,6 +833,30 @@ function trendStream(candles) {
   }
   return out;
 }
+// Market-wide expiry gauges on the wide (±7%) chain, for display only: the model's signals stay on ±3%.
+// Max pain = settlement strike where option buyers' total intrinsic value (writers' payout, ₹) is least.
+function marketStats(options, fwd, spot) {
+  const ce = new Map(), pe = new Map(), cv = new Map(), pv = new Map(), cl = new Map(), pl = new Map();
+  for (const o of options) { const C = o.type === 'CE'; (C ? ce : pe).set(o.strike, +o.oi || 0); (C ? cv : pv).set(o.strike, +o.volume || 0); if (o.ltp > 0) (C ? cl : pl).set(o.strike, +o.ltp); }
+  const strikes = [...new Set([...ce.keys(), ...pe.keys()])].sort((a, b) => a - b);
+  if (!strikes.length) return null;
+  const pain = strikes.map(K => { let x = 0; for (const [k, oi] of ce) x += oi * Math.max(0, K - k); for (const [k, oi] of pe) x += oi * Math.max(0, k - K); return x; });
+  let mi = 0; for (let i = 1; i < pain.length; i++) if (pain[i] < pain[mi] - 1e-9 || (Math.abs(pain[i] - pain[mi]) <= 1e-9 && Math.abs(strikes[i] - fwd) < Math.abs(strikes[mi] - fwd))) mi = i;
+  const sum = m => [...m.values()].reduce((a, b) => a + b, 0), cOi = sum(ce), pOi = sum(pe), cVol = sum(cv), pVol = sum(pv);
+  const top = (m, f) => { let k = null, v = -1; for (const [s, x] of m) if (f(s) && x > v) { v = x; k = s; } return k == null ? null : { strike: k, oi: v }; };
+  const both = strikes.filter(k => cl.has(k) && pl.has(k));
+  const atm = both.length ? both.reduce((b, k) => Math.abs(k - fwd) < Math.abs(b - fwd) ? k : b) : null, straddle = atm == null ? null : cl.get(atm) + pl.get(atm);
+  return { strikes, pain, maxPain: strikes[mi], pcrOi: cOi ? pOi / cOi : null, pcrVol: cVol ? pVol / cVol : null, ceOi: cOi, peOi: pOi,
+    callWall: top(ce, k => k >= spot), putWall: top(pe, k => k <= spot), atm, straddle,
+    lo: straddle == null ? null : atm - straddle, hi: straddle == null ? null : atm + straddle };
+}
+const pcrRead = x => x == null ? '' : x >= 1.3 ? 'put-heavy: supported but stretched' : x >= 1 ? 'put writers in control' : x >= 0.7 ? 'call writers in control' : 'call-heavy: capped, often oversold';
+// One row per day (latest value of the day), newest last, at most 10: how max pain and PCR migrate through the series.
+function mktDaysOf(prev, date, m) {
+  const d = (prev || []).filter(x => x.date !== date);
+  if (m) d.push({ date, maxPain: m.maxPain, pcrOi: m.pcrOi, straddle: m.straddle });
+  return d.slice(-10);
+}
 /*ENGINE-END*/
 
 // ---------- connector + store
@@ -972,6 +997,10 @@ async function refreshUnderlying(u, now) {
     const ce = Object.fromEntries(sigSnap.options.filter(o => o.type === 'CE').map(o => [o.strike, o.oi])), pe = Object.fromEntries(sigSnap.options.filter(o => o.type === 'PE').map(o => [o.strike, o.oi]));
     const wide = new Map(); for (const o of snap.options) { const r = wide.get(o.strike) || { strike: o.strike, ce_ltp: 0, pe_ltp: 0, ce_oi: 0, pe_oi: 0 }; r[o.type === 'CE' ? 'ce_ltp' : 'pe_ltp'] = o.ltp; r[o.type === 'CE' ? 'ce_oi' : 'pe_oi'] = o.oi; wide.set(o.strike, r); }
     const highEvent = eventRisk((S.analyst && S.analyst.events) || [], exp);
+    const mkt = marketStats(snap.options, sig.forward, spot), same = prevPanel && prevPanel.expiry === exp, mktOn = now.dow > 0 && now.dow < 6 && now.hm >= '09:15';
+    const mktOpen = same && prevPanel.mktOpen && prevPanel.mktOpen.date === now.date ? prevPanel.mktOpen
+      : mkt && mktOn && now.hm <= '15:30' ? { date: now.date, hm: now.hm, maxPain: mkt.maxPain, pcrOi: mkt.pcrOi, straddle: mkt.straddle } : null;
+    const mktDays = mktOn ? mktDaysOf(same ? prevPanel.mktDays : null, now.date, mkt) : (same ? prevPanel.mktDays || [] : []);
     let bands;
     try { bands = { ...tradeBands({ rows: [...wide.values()].sort((a, b) => a.strike - b.strike), F: sig.forward, T: yearFrac(snap.takenMs, exp), tdays: tradingDaysFrac(snap.takenMs, exp), closes, highEvent, idx: u.name, cfg: S.config, paper: paperRecord(S.tradescores, u.name) }), highEvent, eventsMs: S.analyst ? S.analyst.runMs || null : null }; }
     catch (e) { bands = { error: 'could not compute trade bands: ' + (e && e.message || e) }; }
@@ -985,7 +1014,7 @@ async function refreshUnderlying(u, now) {
       // keep the last close's OI so tomorrow can show the change since the previous close
       oiPrevClose: oiPrev, oiClose: now.hm >= '15:30' ? oiNow : (prevPanel && prevPanel.expiry === exp ? prevPanel.oiClose || null : null),
       oiCloseDate: now.hm >= '15:30' ? now.date : (prevPanel && prevPanel.expiry === exp ? prevPanel.oiCloseDate || null : null),
-      bands,
+      bands, mkt, mktOpen, mktDays,
     };
     S.panels[key] = panel;
     dbSet('latest/' + key, panel);
@@ -1184,10 +1213,33 @@ function detailView(u, it, dia) {
     ${dia && dia.snaps.length ? `<div class="tw" style="margin-top:10px"><table class="compact"><thead><tr><th>Diary</th><th class="r">Futures</th><th>Trend</th><th>Build-up</th><th class="r">PCR</th></tr></thead><tbody>${dia.snaps.slice(-6).reverse().map(x => `<tr><td>${x.hm}</td><td class="r">${fmt(x.fut)}</td><td><span class="pill ${TCLS[x.label]}">${x.label}</span> ${x.score >= 0 ? '+' : ''}${(+x.score).toFixed(1)}</td><td>${BSHORT[x.build]}</td><td class="r">${x.pcr == null ? '—' : (+x.pcr).toFixed(2)}</td></tr>`).join('')}</tbody></table></div>` : ''}
   </details>`;
 }
+// Max pain, PCR and the straddle-implied move for every expiry, on the wide (±7%) chain.
+const qty = x => x == null ? '—' : fmtQ(x).slice(1);
+function mdelta(a, b, dp) { if (a == null || b == null) return ''; const d = a - b; return Math.abs(d) < (dp ? 0.005 : 0.5) ? 'unch' : `${arrowOf(d)} ${d > 0 ? '+' : '−'}${dp ? Math.abs(d).toFixed(2) : fmt(Math.abs(d))}`; }
+function mktPrev(p, today) { const d = (p.mktDays || []).filter(x => x.date < today); return d.length ? d[d.length - 1] : null; }
+function gaugesCard(now) {
+  const rows = []; const seen = new Set();
+  for (const u of UNDERLYINGS) for (const k of u.kinds) { const p = S.panels[`${u.name}-${k}`]; if (p && p.mkt && !seen.has(u.name + p.expiry)) { seen.add(u.name + p.expiry); rows.push({ u, p }); } }
+  if (!rows.length) return '';
+  return `<section class="card"><div class="kb-h"><h3>Max pain, PCR and key levels: every expiry</h3><small class="mut">±7% chain · ${S.dataMs ? tlabel(S.dataMs) : '—'} IST</small></div>
+    <div class="tw"><table class="compact gauges"><thead><tr><th>Contract</th><th class="r">Max pain</th><th class="r">PCR (OI)</th><th class="r">PCR (volume)</th><th class="r">Put wall / Call wall</th><th class="r">Straddle move</th></tr></thead><tbody>
+    ${rows.map(({ u, p }) => { const m = p.mkt, o = p.mktOpen, y = mktPrev(p, now.date), d = tradingDaysLeft(now.date, p.expiry), mpD = (m.maxPain - p.spot) / p.spot * 100;
+      const oo = o && o.hm !== now.hm ? o : null, since = [oo ? `${mdelta(m.maxPain, o.maxPain)} since ${o.hm}` : '', y ? `${mdelta(m.maxPain, y.maxPain)} vs ${dlabel(y.date).split(' ').slice(1).join(' ')}` : ''].filter(Boolean).join(' · ');
+      const pSince = [oo ? `${mdelta(m.pcrOi, o.pcrOi, 1)} since ${o.hm}` : '', y ? `${mdelta(m.pcrOi, y.pcrOi, 1)} vs prev day` : ''].filter(Boolean).join(' · ');
+      return `<tr><td><b>${esc(u.label)} ${KIND[p.kind]}</b><small class="mut blk">${dlabel(p.expiry)} · ${d === 0 ? 'expires today' : d + ' day' + (d === 1 ? '' : 's')}</small></td>
+        <td class="r"><b>${fmt(m.maxPain)}</b><small class="mut blk">${mpD >= 0 ? '+' : ''}${mpD.toFixed(2)}% vs spot${since ? '<br>' + since : ''}</small></td>
+        <td class="r"><b>${m.pcrOi == null ? '—' : m.pcrOi.toFixed(2)}</b><small class="mut blk">${esc(pcrRead(m.pcrOi))}${pSince ? '<br>' + pSince : ''}</small></td>
+        <td class="r">${m.pcrVol == null ? '—' : m.pcrVol.toFixed(2)}<small class="mut blk">today's trading</small></td>
+        <td class="r">${m.putWall ? fmt(m.putWall.strike) : '—'} / ${m.callWall ? fmt(m.callWall.strike) : '—'}<small class="mut blk">OI ${qty(m.putWall && m.putWall.oi)} / ${qty(m.callWall && m.callWall.oi)}</small></td>
+        <td class="r">${m.straddle == null ? '—' : `±${fmt(m.straddle)} <small class="mut">(${(m.straddle / p.spot * 100).toFixed(1)}%)</small>`}<small class="mut blk">${m.straddle == null ? '' : `${fmt(m.lo)} – ${fmt(m.hi)} · ${fmt(m.atm)} straddle`}</small></td></tr>`; }).join('')}
+    </tbody></table></div>
+    <p class="note" style="margin:8px 0 0">Calculated on every strike within ±7% of spot, the widest window this page fetches; Sensibull and NSE use the whole chain, so max pain can differ by a strike and PCR by a few points. Max pain pulls hardest in the last one or two sessions of a weekly; days out it is a weak guide. PCR measures positioning, not direction: readings above 1.3 or below 0.7 have often come before reversals. The straddle move is the at-the-money call plus put: the market's priced move to expiry (about 0.8σ), and the breakevens for anyone short it. The model's own max pain and PCR signals use ±3% (each contract tab shows both).</p></section>`;
+}
 function intradayView() {
   const now = ist(), st = signalStats();
   const det = UNDERLYINGS.map(u => { const it = S.intra[u.name]; return it && it.trend ? detailView(u, it, S.diary[`${u.name}-${now.date}`]) : ''; }).join('');
   return `${keyBoard(now)}
+    <div style="margin-top:12px">${gaugesCard(now)}</div>
     <div style="margin-top:12px">${streamCard()}</div>
     <div style="margin-top:12px">${activeTop()}</div>
     <div style="margin-top:12px">${positionsCard(now)}</div>
@@ -1353,7 +1405,7 @@ function ladderView(u, now, selKey) {
   </section>`;
 }
 function panelView(p, now) {
-  const pr = withOverlay(p), s = p.signals, stale = Date.now() - p.dataMs > 10 * 60e3 && now.hm >= '09:15' && now.hm <= '15:30' && now.dow > 0 && now.dow < 6;
+  const pr = withOverlay(p), s = p.signals, m = p.mkt, stale = Date.now() - p.dataMs > 10 * 60e3 && now.hm >= '09:15' && now.hm <= '15:30' && now.dow > 0 && now.dow < 6;
   const lo = pr.band90 ? pr.band90[0] - 0.15 * (pr.band90[1] - pr.band90[0]) : p.spot * 0.97, hi = pr.band90 ? pr.band90[1] + 0.15 * (pr.band90[1] - pr.band90[0]) : p.spot * 1.03;
   const pos = x => clamp((x - lo) / (hi - lo) * 100, 0, 100);
   const pinPos = x => clamp(pos(x), 9, 91);
@@ -1405,9 +1457,9 @@ function panelView(p, now) {
   <div class="kpis">
     ${kpi('Spot', fmt(p.spot), 'Futures ' + fmt(p.future))}
     ${kpi('India VIX', p.vix == null ? '—' : p.vix.toFixed(2), '')}
-    ${kpi('Max pain', fmt(s.maxPain), 'Gamma pin ' + fmt(s.gammaPin))}
-    ${kpi('PCR near ATM', s.pcrAtm == null ? '—' : s.pcrAtm.toFixed(2), 'Total ' + (s.pcrTotal == null ? '—' : s.pcrTotal.toFixed(2)))}
-    ${kpi('ATM IV', s.atmIv == null ? '—' : (s.atmIv * 100).toFixed(1) + '%', '1σ to expiry ±' + fmt(s.sigma))}
+    ${m ? kpi('Max pain', fmt(m.maxPain), `${((m.maxPain - p.spot) / p.spot * 100).toFixed(2)}% vs spot · model (±3%) ${fmt(s.maxPain)} · gamma pin ${fmt(s.gammaPin)}`) : kpi('Max pain', fmt(s.maxPain), 'Gamma pin ' + fmt(s.gammaPin))}
+    ${m ? kpi('PCR (OI)', m.pcrOi == null ? '—' : m.pcrOi.toFixed(2), `${esc(pcrRead(m.pcrOi))} · near ATM ${s.pcrAtm == null ? '—' : s.pcrAtm.toFixed(2)} · volume ${m.pcrVol == null ? '—' : m.pcrVol.toFixed(2)}`) : kpi('PCR near ATM', s.pcrAtm == null ? '—' : s.pcrAtm.toFixed(2), 'Total ' + (s.pcrTotal == null ? '—' : s.pcrTotal.toFixed(2)))}
+    ${kpi('ATM IV', s.atmIv == null ? '—' : (s.atmIv * 100).toFixed(1) + '%', '1σ to expiry ±' + fmt(s.sigma) + (m && m.straddle != null ? ` · straddle ±${fmt(m.straddle)} (${fmt(m.lo)}–${fmt(m.hi)})` : ''))}
     ${kpi('Data quality', s.quality === 'ok' ? '<span class="pill p-good">OK</span>' : '<span class="pill p-warn">Low</span>', s.quality === 'ok' ? 'IV solved across the chain' : 'Few strikes priced')}
   </div>
   <div class="sec-h"><h2>Open interest</h2><p>Strikes within ±3% of spot, the window the model uses. Dashed line marks spot.</p></div>
@@ -1424,6 +1476,16 @@ function panelView(p, now) {
       ${s.supports.map((k, i) => `<tr><td><span class="pill p-good">Support ${i + 1}</span></td><td class="r">${fmt(k)}</td><td class="r">${((k - p.spot) / p.spot * 100).toFixed(2)}%</td></tr>`).join('')}
       </tbody></table></div></div>
   </div>
+  ${m ? `<div class="sec-h"><h2>Max pain and PCR</h2><p>Every strike within ±7% of spot. Max pain is the settlement level where option buyers collect least, so writers pay least.</p></div>
+  <div class="grid">
+    <div class="card s8"><h3>Writers' payout by settlement level</h3><div class="sub">₹ crore that option writers would pay out if ${esc(p.label)} settled at each strike; the lowest point is max pain (${fmt(m.maxPain)}). Dashed line marks spot.</div>
+      <div class="chart-box"><canvas id="painChart" role="img" aria-label="Writers' payout by settlement level; max pain ${fmt(m.maxPain)}"></canvas></div></div>
+    <div class="card s4"><h3>By day this series</h3><div class="sub">Latest reading each trading day this page was open</div>
+      <div class="tw"><table class="compact"><thead><tr><th>Day</th><th class="r">Max pain</th><th class="r">PCR</th><th class="r">Straddle</th></tr></thead><tbody>
+      ${(p.mktDays || []).length ? [...p.mktDays].reverse().map(x => `<tr><td>${dlabel(x.date)}</td><td class="r">${fmt(x.maxPain)}</td><td class="r">${x.pcrOi == null ? '—' : x.pcrOi.toFixed(2)}</td><td class="r">${x.straddle == null ? '—' : '±' + fmt(x.straddle)}</td></tr>`).join('') : '<tr><td colspan="4" class="mut">Builds from the next trading session.</td></tr>'}
+      </tbody></table></div>
+      ${p.mktOpen ? `<p class="note" style="margin:8px 0 0">Since ${p.mktOpen.hm} today: max pain ${mdelta(m.maxPain, p.mktOpen.maxPain) || '—'}, PCR ${mdelta(m.pcrOi, p.mktOpen.pcrOi, 1) || '—'}, straddle ${mdelta(m.straddle, p.mktOpen.straddle) || '—'}.</p>` : ''}</div>
+  </div>` : ''}
   <div class="sec-h"><h2>Reassessments</h2><p>Locked by the scheduled analyst at 09:40 and 14:45 on trading days.</p></div>
   <div class="grid">
     <div class="card s7"><h3>Prediction through the series</h3><div class="sub">Expected settlement with its 68% and 90% ranges (upper and lower) at each locked reassessment</div>
@@ -1451,6 +1513,18 @@ function drawCharts(p) {
     S.charts.oi = new Chart(oc, { type: 'bar', plugins: [spotLine], data: { labels: p.oi.strikes.map(fmt), datasets: [
       { label: 'Calls (CE)', data: mode === 'oi' ? p.oi.ce : p.oi.ceChg, backgroundColor: css('--ce'), borderRadius: 2, borderSkipped: 'start', categoryPercentage: .8, barPercentage: .9 },
       { label: 'Puts (PE)', data: mode === 'oi' ? p.oi.pe : p.oi.peChg, backgroundColor: css('--pe'), borderRadius: 2, borderSkipped: 'start', categoryPercentage: .8, barPercentage: .9 }] }, options: base });
+  }
+  const pc = document.getElementById('painChart');
+  if (pc && p.mkt) {
+    const m = p.mkt, keep = m.strikes.map((k, i) => i).filter(i => Math.abs(m.strikes[i] - p.spot) <= p.spot * 0.04 || m.strikes[i] === m.maxPain);
+    const ks = keep.map(i => m.strikes[i]), ys = keep.map(i => m.pain[i] / 1e7), mi = ks.indexOf(m.maxPain);
+    const si = ks.reduce((bi, k, i) => Math.abs(k - p.spot) < Math.abs(ks[bi] - p.spot) ? i : bi, 0);
+    const spotLine = { id: 'spotLine2', afterDatasetsDraw(ch) { const x = ch.scales.x.getPixelForValue(si), { top, bottom } = ch.chartArea, c = ch.ctx; c.save(); c.strokeStyle = tick; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(x, top); c.lineTo(x, bottom); c.stroke(); c.restore(); } };
+    const o = JSON.parse(JSON.stringify(base, (k, v) => typeof v === 'function' ? undefined : v));
+    o.plugins.legend.display = false; o.scales.y.ticks.callback = v => '₹' + Math.round(v).toLocaleString('en-IN') + ' cr';
+    o.plugins.tooltip = { callbacks: { label: c => `Writers pay ₹${Math.round(c.parsed.y).toLocaleString('en-IN')} cr${c.dataIndex === mi ? ' (max pain)' : ''}` } };
+    S.charts.pain = new Chart(pc, { type: 'line', plugins: [spotLine], data: { labels: ks.map(fmt), datasets: [{ label: 'Writers pay', data: ys, borderColor: css('--fwd'), backgroundColor: css('--fwd'), borderWidth: 2, tension: .25,
+      pointRadius: ks.map((k, i) => i === mi ? 6 : 0), pointBackgroundColor: ks.map((k, i) => i === mi ? css('--bad') : css('--fwd')) }] }, options: o });
   }
   const dc = document.getElementById('driftChart');
   if (dc) {
