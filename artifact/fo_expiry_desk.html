@@ -754,27 +754,6 @@ function tomorrowBias({ candles, vwap, pcrChange }) {
   if (pcrChange != null && Math.abs(pcrChange) >= 0.1) { s += pcrChange > 0 ? 0.5 : -0.5; reasons.push(`put/call ratio ${pcrChange > 0 ? 'rose' : 'fell'} ${Math.abs(pcrChange).toFixed(2)} on the day`); }
   return { score: s, label: s >= 1.5 ? 'Bullish' : s <= -1.5 ? 'Bearish' : 'Neutral', reasons };
 }
-function parseOptionSymbol(sym) {
-  const names = UNDERLYINGS.map(u => u.name).sort((a, b) => b.length - a.length), name = names.find(x => String(sym).startsWith(x));
-  if (!name) return null;
-  const rest = sym.slice(name.length);
-  if (/^\d{2}[A-Z]{3}FUT$/.test(rest)) return { idx: name, strike: null, type: 'FUT' };
-  const m = rest.match(/^\d{2}(?:[A-Z]{3}|[1-9OND]\d{2})(\d+)(CE|PE)$/);
-  return m ? { idx: name, strike: +m[1], type: m[2] } : null;
-}
-// Rishi's open positions against spot (net view only). Never stored.
-function positionRisk(rows, spots) {
-  const out = [];
-  for (const r of rows || []) {
-    if (r.view && r.view !== 'net') continue;
-    if (!r.quantity) continue;
-    const p = parseOptionSymbol(r.tradingsymbol), spot = p ? spots[p.idx] : null;
-    const distPct = p && p.strike && spot ? (p.strike / spot - 1) * 100 : null;
-    const short = r.quantity < 0, breach = !!(p && p.strike && spot && short && (p.type === 'CE' ? spot >= p.strike * 0.995 : p.type === 'PE' ? spot <= p.strike * 1.005 : false));
-    out.push({ symbol: r.tradingsymbol, idx: p && p.idx, type: p ? p.type : null, strike: p ? p.strike : null, qty: r.quantity, avg: r.average_price, ltp: r.last_price, pnl: +r.pnl || 0, distPct, breach });
-  }
-  return { rows: out, pnl: out.reduce((a, x) => a + x.pnl, 0), breaches: out.filter(x => x.breach).length };
-}
 // Option open-interest change between two chains (the 09:30 baseline and now): who is writing, where, and the tilt.
 const fmtQ = x => { const a = Math.abs(x), sg = x < 0 ? '−' : '+'; return sg + (a >= 1e6 ? (a / 1e6).toFixed(2) + 'M' : a >= 1e3 ? Math.round(a / 1e3) + 'K' : String(Math.round(a))); };
 function oiShift(open, now, spot) {
@@ -860,7 +839,7 @@ function mktDaysOf(prev, date, m) {
 /*ENGINE-END*/
 
 // ---------- connector + store
-const S = { mcp: null, db: null, indices: {}, panels: {}, locks: {}, outcomes: {}, weights: {}, hist: {}, trades: [], tradescores: [], intra: {}, diary: {}, positions: null, tab: 'intra', tbSel: null, sel: {}, oiMode: {}, charts: {}, busy: false, err: null, dataMs: null };
+const S = { mcp: null, db: null, indices: {}, panels: {}, locks: {}, outcomes: {}, weights: {}, hist: {}, trades: [], tradescores: [], intra: {}, diary: {}, tab: 'intra', tbSel: null, sel: {}, oiMode: {}, charts: {}, busy: false, err: null, dataMs: null };
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // Every Kite call gives up after 25 s, so one stuck request can never freeze the page's refresh cycle.
@@ -1030,7 +1009,6 @@ async function refresh() {
     try { await refreshUnderlying(u, now); ok++; } catch (e) { if (!S.err) S.err = Object.assign({ where: u.label }, e && typeof e === 'object' ? { code: e.code, message: e.message } : { message: String(e) }); }
   }
   if (ok) S.dataMs = Date.now();
-  if (ok) await refreshPositions();
   S.busy = false; $('#refresh').disabled = false; render();
 }
 
@@ -1110,25 +1088,9 @@ async function refreshIntraday(u, now, futQ) {
   if (!dia.bias && now.hm >= '15:25' && c.length >= 4) { dia.bias = tomorrowBias({ candles: c, vwap, pcrChange: dia.open && pcr != null && dia.open.pcr != null ? pcr - dia.open.pcr : null }); dirty = true; }
   if (dirty) dbSet('diary/' + dia.id, dia);
 }
-async function refreshPositions() {
-  try { const r = await kiteTool('portfolio', { mode: 'positions', limit: 500 }); S.positions = Array.isArray(r) ? r : (r && r.data) || []; S.posErr = null; S.posMs = Date.now(); }
-  catch (e) { S.posErr = (e && (e.message || e.code)) || 'Kite error'; }
-}
 const BCLS = { long_buildup: 'p-good', short_covering: 'p-info', short_buildup: 'p-bad', long_unwinding: 'p-warn', neutral: 'p-neutral' };
 const BSHORT = { long_buildup: 'Long build', short_covering: 'Short cover', short_buildup: 'Short build', long_unwinding: 'Long unwind', neutral: 'Neutral' };
 const TCLS = { Up: 'p-good', Down: 'p-bad', Sideways: 'p-neutral' };
-function positionsCard(now) {
-  if (S.posErr && !S.positions) return `<div class="card"><h3>Your F&O positions</h3><p class="note" style="margin:0">Could not read positions from Kite (${esc(S.posErr)}). If claude.ai asks, allow this page to use Kite's read-only portfolio tool, then press Refresh.</p></div>`;
-  if (!S.positions) return `<div class="card"><h3>Your F&O positions</h3><p class="note" style="margin:0">Loading from Kite…</p></div>`;
-  const spots = Object.fromEntries(UNDERLYINGS.map(u => [u.name, (S.indices[u.name] || {}).spot]));
-  const r = positionRisk(S.positions.filter(x => x.exchange === 'NFO' || /NFO/.test(x.exchange || '')), spots);
-  if (!r.rows.length) return `<div class="card"><h3>Your F&O positions</h3><p class="note" style="margin:0">No open F&O positions.</p></div>`;
-  return `<div class="card"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:baseline"><h3>Your F&O positions</h3><span><b class="${r.pnl >= 0 ? 'up' : 'dn'}">${rup(r.pnl)}</b> open P&L${r.breaches ? ` · <span class="pill p-bad">${r.breaches} short strike${r.breaches > 1 ? 's' : ''} at or past spot</span>` : ''}</span></div>
-    <div class="sub">Live from Kite at ${S.posMs ? tlabel(S.posMs) : '—'} IST (net positions). Read only and never saved.</div>
-    <div class="tw"><table><thead><tr><th>Contract</th><th class="r">P&L</th><th class="r">Strike vs spot</th><th></th><th class="r">Qty</th><th class="r">Avg</th><th class="r">LTP</th></tr></thead><tbody>
-    ${r.rows.sort((a, b) => a.pnl - b.pnl).map(x => `<tr${x.breach ? ' class="hl"' : ''}><td class="nw">${esc(x.symbol)}</td><td class="r nw ${x.pnl >= 0 ? 'up' : 'dn'}">${rup(x.pnl)}</td><td class="r">${x.distPct == null ? '—' : (x.distPct >= 0 ? '+' : '') + x.distPct.toFixed(2) + '%'}</td><td>${x.breach ? '<span class="pill p-bad">Breach</span>' : ''}</td><td class="r">${x.qty > 0 ? '+' : ''}${x.qty}</td><td class="r">${(+x.avg).toFixed(2)}</td><td class="r">${(+x.ltp).toFixed(2)}</td></tr>`).join('')}
-    </tbody></table></div></div>`;
-}
 // nearest three levels above and below the futures price
 function intraLevels(it, spot) {
   const pv = pivots(it.prevHLC), L = [];
@@ -1242,7 +1204,6 @@ function intradayView() {
     <div style="margin-top:12px">${gaugesCard(now)}</div>
     <div style="margin-top:12px">${streamCard()}</div>
     <div style="margin-top:12px">${activeTop()}</div>
-    <div style="margin-top:12px">${positionsCard(now)}</div>
     ${det}
     <p class="note" style="margin:10px 0 0">Signals are unproven paper trades${st.n ? `: ${st.win} of ${st.n} ahead after 60 minutes (${st.pts >= 0 ? '+' : ''}${st.pts.toFixed(0)} pts)` : ''}. Updates every minute while this page is open. Not advice; nothing is ever ordered.</p>`;
 }

@@ -94,24 +94,6 @@ test('tomorrow bias after the close', () => {
   assert.equal(eng.tomorrowBias({ candles: DOWN, vwap: eng.vwapOf(DOWN), pcrChange: -0.15 }).label, 'Bearish');
 });
 
-test('option symbols parse and short strikes near spot are flagged', () => {
-  assert.deepEqual(eng.parseOptionSymbol('NIFTY26D0126200CE'), { idx: 'NIFTY', strike: 26200, type: 'CE' });
-  assert.deepEqual(eng.parseOptionSymbol('BANKNIFTY26DEC66000CE'), { idx: 'BANKNIFTY', strike: 66000, type: 'CE' });
-  assert.deepEqual(eng.parseOptionSymbol('NIFTY26DECFUT'), { idx: 'NIFTY', strike: null, type: 'FUT' });
-  assert.equal(eng.parseOptionSymbol('RELIANCE26DEC1300CE'), null);
-  const rows = [
-    { tradingsymbol: 'BANKNIFTY26DEC66000CE', quantity: -90, average_price: 194.3, last_price: 433.75, pnl: -21547.5, view: 'net' },
-    { tradingsymbol: 'BANKNIFTY26DEC60000PE', quantity: -90, average_price: 277.35, last_price: 288, pnl: -958.5, view: 'net' },
-    { tradingsymbol: 'NIFTY26D0126200CE', quantity: -65, average_price: 34.8, last_price: 27.5, pnl: 474.5, view: 'day' },
-    { tradingsymbol: 'NIFTY26D0126450CE', quantity: 0, average_price: 12, last_price: 10, pnl: -146, view: 'net' }];
-  const r = eng.positionRisk(rows, { NIFTY: 25850, BANKNIFTY: 65800 });
-  assert.equal(r.rows.length, 2, 'net view only, closed rows dropped');
-  const ce = r.rows.find(x => x.strike === 66000);
-  near(ce.distPct, (66000 / 65800 - 1) * 100, 1e-9); assert.equal(ce.breach, true, 'short call within 0.5% of spot');
-  assert.equal(r.rows.find(x => x.strike === 60000).breach, false);
-  near(r.pnl, -22506, 1e-9);
-});
-
 test('trend score: the live price decides VWAP and range position; the build-up reason names the winning side', () => {
   const c = bars([[26000, 26050, 25990, 26040, 1e5, 1.00e7], [26040, 26060, 26020, 26050, 1e5, 1.01e7], [26050, 26055, 26000, 26010, 1e5, 1.02e7],
     [26010, 26015, 25960, 25970, 1e5, 1.03e7], [25970, 25980, 25920, 25930, 1e5, 1.04e7]]);
