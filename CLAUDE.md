@@ -1,15 +1,16 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+This repo hosts the master coordinator for Rishi's projects, schedules and Claude Code sessions.
 
-## Repository status
+## Layout
+- `master/projects.yaml`: registry of projects, sessions, schedules, PRs, environments. Source of truth.
+- `master/token-playbook.md`: token-saving rules and the digest format.
+- `master/audit-prompt.md`: prompt for the weekly audit scheduled task.
+- `master/digests/`: dated audit outputs.
 
-This repository (`ktrishi/ktrishi`) is currently empty — no commits, source files, or configuration exist yet. There is no build system, test suite, or code architecture to document.
-
-Once code is added to this repository, update this file to cover:
-
-- **Commands** — how to install dependencies, build, lint, run tests (including a single test), and run the project locally.
-- **Architecture** — the high-level structure of the codebase: major modules/services, how they interact, and any non-obvious design decisions that span multiple files.
-- **Conventions** — project-specific conventions not already obvious from the code itself.
-
-Until then, there is nothing further for an AI assistant to infer about this project.
+## Conventions
+- Address the user as Rishi. Be concise and direct; challenge weak assumptions before agreeing.
+- The repo is public: never commit balances, holdings, credentials, client data or email addresses.
+- Coordinator is read-only on schedules and sessions: recommend, then act only on Rishi's approval.
+- No polling. Use PR subscriptions and one-shot reminders.
+- Keep this file under about 100 lines.
