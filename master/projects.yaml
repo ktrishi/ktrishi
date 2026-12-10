@@ -1,0 +1,43 @@
+# Master registry. Source of truth for the coordinator. Keep IDs and generic labels only.
+# NOTE: this repo is PUBLIC. No balances, holdings, credentials or client data here.
+# Refresh from live state with: list_sessions, list_triggers (do not hand-edit statuses).
+
+environments:
+  cloud: env_019zux7xo1WHLu5uz298fnR3     # Default, Anthropic cloud
+  pc:    env_01EtQtmcV4Sa4pRxesDNhQkA     # Bridge to Rishi's Windows PC
+
+tiers:   # model routing default; override only with a reason
+  haiku:  [lookups, formatting, status digests]
+  sonnet: [default build and analysis work]
+  opus:   [hard reasoning, architecture, high-stakes review]
+
+projects:
+  - name: F&O expiry desk
+    sessions: [session_014iKEm4MxC731cufdUDe8Fp, session_014iKEm75ZHZ1wkZzji2fu3S, session_014iKEm5DtYVdPcjmYz5upW3]
+    repo: ktrishi/ktrishi
+    branch: claude/optimistic-darwin-d1hw4k
+    open_prs: [5]
+    schedules: [trig_01HE1WwhhX25pC8FLsquVHoF, trig_01GKdKg7PdjaHNkxkLenz4gF, trig_01U1qPiRcGZ6ovYzQx2REbd2]
+    priority: high
+
+  - name: Family wealth dashboards (TW)
+    sessions: [session_014iKEm88ccyuGMTVg9AMY96, session_014iKEm4kpc7XbUKTTrqRuka]
+    env: pc            # runs against local files, needs PC online
+    schedules: [trig_01TDHTyBYzpVDLDnvvcn8YcK]
+    priority: high
+
+  - name: Personal profile upkeep
+    schedules: [trig_01SKpdCTaJajWXZPbXuoEAK8]
+    priority: low
+
+  - name: Tooling installs and evaluations
+    sessions: [session_014iKEm85CEnGo7aZzHjDKF5, session_014iKEm56waAZpSFWTv97dNW, session_014iKEm5ct9nsuEQ4Qg5pbQG, session_014iKEm6uGQfeGqhgAcxbvvw]
+    open_prs: [3]
+    priority: low
+    note: Ponytail conflicts with EGM; keep one.
+
+  - name: Token reviews (prior art, read before redoing)
+    sessions: [session_014iKEm79uykfxgQE7dkr72Z, session_014iKEm6wCWF4z9BozUrf17a]
+
+  - name: Master coordinator
+    sessions: [session_014iKEm4VRu7rUhXDiD48UeP]
