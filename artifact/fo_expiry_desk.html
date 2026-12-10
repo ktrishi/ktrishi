@@ -204,6 +204,10 @@ table.compact td, table.compact th { padding-top: 5px; padding-bottom: 5px; } .i
 .method p { margin: 0 0 10px; max-width: 72ch; } .method h3 { margin: 14px 0 6px; }
 footer { color: var(--muted); font-size: 12px; padding-block: 18px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+.rstrip { display: flex; gap: 4px; flex-wrap: wrap; } .rc { font-size: 11.5px; font-weight: 600; padding: 2px 6px; border-radius: 6px; font-variant-numeric: tabular-nums; cursor: default; }
+.rc.g { background: var(--good-soft); color: var(--good); } .rc.a { background: var(--warn-soft); color: var(--warn); } .rc.r { background: var(--bad-soft); color: var(--bad); } .rc.n { background: var(--surface2); color: var(--muted); }
+.legend-k { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 6px 0 0; } .legend-k .rc { cursor: default; }
+.pcrg { display: block; max-width: 100%; } .pcr-big { font-size: 34px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 
@@ -1179,6 +1183,69 @@ function detailView(u, it, dia) {
 const qty = x => x == null ? '—' : fmtQ(x).slice(1);
 function mdelta(a, b, dp) { if (a == null || b == null) return ''; const d = a - b; return Math.abs(d) < (dp ? 0.005 : 0.5) ? 'unch' : `${arrowOf(d)} ${d > 0 ? '+' : '−'}${dp ? Math.abs(d).toFixed(2) : fmt(Math.abs(d))}`; }
 function mktPrev(p, today) { const d = (p.mktDays || []).filter(x => x.date < today); return d.length ? d[d.length - 1] : null; }
+// PCR on a 0 to 2 scale with the four readings as coloured zones; marker = now, ring = today's open, dot = previous day
+function pcrGauge(x, ref, w) {
+  if (x == null) return '';
+  ref = ref || {}; w = w || 220;
+  const MAX = 2, X = v => Math.max(0, Math.min(MAX, v)) / MAX * w, zs = [[0, .7, '--bad-soft'], [.7, 1, '--warn-soft'], [1, 1.3, '--good-soft'], [1.3, MAX, '--info-soft']];
+  const mk = (v, kind) => v == null ? '' : kind === 'open' ? `<circle cx="${X(v)}" cy="22" r="4" style="fill:none;stroke:var(--ink);stroke-width:1.5"><title>Open ${v.toFixed(2)}</title></circle>`
+    : `<circle cx="${X(v)}" cy="22" r="3" style="fill:var(--muted)"><title>Previous day ${v.toFixed(2)}</title></circle>`;
+  return `<svg class="pcrg" viewBox="0 0 ${w} 46" width="${w}" height="46" role="img" aria-label="PCR ${x.toFixed(2)}: ${esc(pcrRead(x))}">
+    ${zs.map(([a, b, c]) => `<rect x="${X(a)}" y="16" width="${X(b) - X(a)}" height="12" style="fill:var(${c})"/>`).join('')}
+    ${[.7, 1, 1.3].map(t => `<line x1="${X(t)}" x2="${X(t)}" y1="16" y2="31" style="stroke:var(--muted);stroke-width:.6"/><text x="${X(t)}" y="42" text-anchor="middle" style="fill:var(--muted);font-size:9.5px">${t}</text>`).join('')}
+    ${mk(ref.prev, 'prev')}${mk(ref.open, 'open')}
+    <path d="M${X(x) - 5} 4 L${X(x) + 5} 4 L${X(x)} 14 Z" style="fill:var(--ink)"/><line x1="${X(x)}" x2="${X(x)}" y1="14" y2="28" style="stroke:var(--ink);stroke-width:2"/></svg>`;
+}
+function pcrSection(p, m) {
+  const s = p.signals || {}, ref = { open: p.mktOpen && p.mktOpen.pcrOi, prev: (mktPrev(p, ist().date) || {}).pcrOi };
+  const dOpen = ref.open != null && m.pcrOi != null ? m.pcrOi - ref.open : null;
+  return `<div class="sec-h"><h2>Put/call ratio</h2><p>Positioning, not direction: below 0.7 calls dominate, above 1.3 puts dominate, and extremes have often come before reversals.</p></div>
+  <div class="grid">
+    <div class="card s4"><h3>PCR now</h3><div class="sub">Open interest, every strike within ±7% of spot</div>
+      <div class="pcr-big">${m.pcrOi == null ? '—' : m.pcrOi.toFixed(2)}</div><div style="margin:6px 0 4px">${pcrGauge(m.pcrOi, ref, 300)}</div>
+      <p class="note" style="margin:6px 0 0"><b>${esc(pcrRead(m.pcrOi))}</b>${dOpen == null || Math.abs(dOpen) < .005 ? '' : ` · ${dOpen > 0 ? 'up' : 'down'} ${Math.abs(dOpen).toFixed(2)} since ${p.mktOpen.hm}`}</p>
+      <div class="tw"><table class="compact"><tbody>
+        <tr><td>Put OI / Call OI</td><td class="r">${qty(m.peOi)} / ${qty(m.ceOi)}</td></tr>
+        <tr><td>Near spot (±3%)</td><td class="r">${(s.pcrAtm == null ? '—' : s.pcrAtm.toFixed(2))}</td></tr>
+        <tr><td>By volume today</td><td class="r">${m.pcrVol == null ? '—' : m.pcrVol.toFixed(2)}</td></tr>
+        <tr><td>Put wall (support)</td><td class="r">${m.putWall ? fmt(m.putWall.strike) : '—'}</td></tr>
+        <tr><td>Call wall (resistance)</td><td class="r">${m.callWall ? fmt(m.callWall.strike) : '—'}</td></tr></tbody></table></div>
+      <p class="note" style="margin:6px 0 0">Marker = now · ring = today's open · dot = previous day.</p></div>
+    <div class="card s8"><h3>Calls against puts, strike by strike</h3><div class="sub">Open interest within ±3% of spot: calls to the left, puts to the right. Solid bars are the walls; the dashed line is spot.</div>
+      <div class="chart-box tall"><canvas id="pcrLadder" role="img" aria-label="Call and put open interest by strike, mirrored"></canvas></div></div>
+    <div class="card s12"><h3>PCR through the series</h3><div class="sub">Latest reading of each trading day this page was open, with the four reading zones shaded</div>
+      <div class="chart-box short"><canvas id="pcrDays" role="img" aria-label="Put/call ratio by day"></canvas></div>
+      ${(p.mktDays || []).length < 2 ? '<p class="note" style="margin:6px 0 0">One reading so far; the trail builds with each session this page is open.</p>' : ''}</div>
+  </div>`;
+}
+function drawPcr(p) {
+  if (typeof Chart === 'undefined' || !p.mkt) return;
+  const tick = css('--muted'), grid = css('--line'), m = p.mkt;
+  const lc = document.getElementById('pcrLadder');
+  if (lc && p.oi && p.oi.strikes.length) {
+    const ord = p.oi.strikes.map((_, i) => i).reverse(), ks = ord.map(i => p.oi.strikes[i]), ce = ord.map(i => p.oi.ce[i] || 0), pe = ord.map(i => p.oi.pe[i] || 0);
+    const cw = Math.max(0, ...ks.map((k, i) => k >= p.spot ? ce[i] : 0)), pw = Math.max(0, ...ks.map((k, i) => k <= p.spot ? pe[i] : 0));
+    const si = ks.reduce((bi, k, i) => Math.abs(k - p.spot) < Math.abs(ks[bi] - p.spot) ? i : bi, 0), cC = css('--ce'), cP = css('--pe');
+    const spotLine = { id: 'spotLadder', afterDatasetsDraw(ch) { const y = ch.scales.y.getPixelForValue(si), { left, right } = ch.chartArea, c = ch.ctx; c.save(); c.strokeStyle = tick; c.setLineDash([4, 4]); c.beginPath(); c.moveTo(left, y); c.lineTo(right, y); c.stroke(); c.restore(); } };
+    S.charts.pcrLadder = new Chart(lc, { type: 'bar', plugins: [spotLine], data: { labels: ks.map(fmt), datasets: [
+      { label: 'Calls (CE)', data: ce.map(v => -v), backgroundColor: ce.map((v, i) => v === cw && ks[i] >= p.spot ? cC : cC + '66'), borderRadius: 2, categoryPercentage: .85, barPercentage: .95 },
+      { label: 'Puts (PE)', data: pe, backgroundColor: pe.map((v, i) => v === pw && ks[i] <= p.spot ? cP : cP + '66'), borderRadius: 2, categoryPercentage: .85, barPercentage: .95 }] },
+      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { labels: { color: tick, boxWidth: 10, boxHeight: 10 } }, tooltip: { callbacks: { label: c => `${c.dataset.label}: ${qty(Math.abs(c.parsed.x))}`,
+          afterBody: it => { const i = it[0].dataIndex; return ce[i] ? ['PCR at strike ' + (pe[i] / ce[i]).toFixed(2)] : []; } } } },
+        scales: { x: { stacked: true, grid: { color: grid }, border: { display: false }, ticks: { color: tick, callback: v => qty(Math.abs(v)) } }, y: { stacked: true, grid: { display: false }, ticks: { color: tick, font: { size: 10.5 } } } } } });
+  }
+  const dc = document.getElementById('pcrDays');
+  const D = (p.mktDays || []).filter(x => x.pcrOi != null);
+  if (dc && D.length) {
+    const zs = [[0, .7, '--bad-soft'], [.7, 1, '--warn-soft'], [1, 1.3, '--good-soft'], [1.3, 5, '--info-soft']];
+    const zones = { id: 'pcrZones', beforeDatasetsDraw(ch) { const { ctx, chartArea: a, scales: { y } } = ch; ctx.save(); for (const [lo, hi, c] of zs) { const t = y.getPixelForValue(Math.min(hi, y.max)), b = y.getPixelForValue(Math.max(lo, y.min)); if (b > t) { ctx.fillStyle = css(c); ctx.fillRect(a.left, t, a.right - a.left, b - t); } } ctx.restore(); } };
+    S.charts.pcrDays = new Chart(dc, { type: 'line', plugins: [zones], data: { labels: D.map(x => dlabel(x.date).replace(/^\w+,? /, '')), datasets: [
+      { label: 'PCR (OI)', data: D.map(x => x.pcrOi), borderColor: css('--ink'), backgroundColor: css('--ink'), borderWidth: 2, pointRadius: 4, tension: .2 }] },
+      options: { responsive: true, maintainAspectRatio: false, animation: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: c => `PCR ${c.parsed.y.toFixed(2)} · ${pcrRead(c.parsed.y)}` } } },
+        scales: { x: { grid: { display: false }, ticks: { color: tick } }, y: { suggestedMin: .5, suggestedMax: 1.6, grid: { color: grid }, border: { display: false }, ticks: { color: tick, callback: v => (+v).toFixed(1) } } } } });
+  }
+}
 function gaugesCard(now) {
   const rows = []; const seen = new Set();
   for (const u of UNDERLYINGS) for (const k of u.kinds) { const p = S.panels[`${u.name}-${k}`]; if (p && p.mkt && !seen.has(u.name + p.expiry)) { seen.add(u.name + p.expiry); rows.push({ u, p }); } }
@@ -1190,7 +1257,7 @@ function gaugesCard(now) {
       const pSince = [oo ? `${mdelta(m.pcrOi, o.pcrOi, 1)} since ${o.hm}` : '', y ? `${mdelta(m.pcrOi, y.pcrOi, 1)} vs prev day` : ''].filter(Boolean).join(' · ');
       return `<tr><td><b>${esc(u.label)} ${KIND[p.kind]}</b><small class="mut blk">${dlabel(p.expiry)} · ${d === 0 ? 'expires today' : d + ' day' + (d === 1 ? '' : 's')}</small></td>
         <td class="r"><b>${fmt(m.maxPain)}</b><small class="mut blk">${mpD >= 0 ? '+' : ''}${mpD.toFixed(2)}% vs spot${since ? '<br>' + since : ''}</small></td>
-        <td class="r"><b>${m.pcrOi == null ? '—' : m.pcrOi.toFixed(2)}</b><small class="mut blk">${esc(pcrRead(m.pcrOi))}${pSince ? '<br>' + pSince : ''}</small></td>
+        <td class="r"><b>${m.pcrOi == null ? '—' : m.pcrOi.toFixed(2)}</b>${pcrGauge(m.pcrOi, { open: oo ? o.pcrOi : null, prev: y ? y.pcrOi : null }, 150)}<small class="mut blk">${esc(pcrRead(m.pcrOi))}${pSince ? '<br>' + pSince : ''}</small></td>
         <td class="r">${m.pcrVol == null ? '—' : m.pcrVol.toFixed(2)}<small class="mut blk">today's trading</small></td>
         <td class="r">${m.putWall ? fmt(m.putWall.strike) : '—'} / ${m.callWall ? fmt(m.callWall.strike) : '—'}<small class="mut blk">OI ${qty(m.putWall && m.putWall.oi)} / ${qty(m.callWall && m.callWall.oi)}</small></td>
         <td class="r">${m.straddle == null ? '—' : `±${fmt(m.straddle)} <small class="mut">(${(m.straddle / p.spot * 100).toFixed(1)}%)</small>`}<small class="mut blk">${m.straddle == null ? '' : `${fmt(m.lo)} – ${fmt(m.hi)} · ${fmt(m.atm)} straddle`}</small></td></tr>`; }).join('')}
@@ -1288,7 +1355,7 @@ function render() {
   if (S.tab === 'intra') { v.innerHTML = intradayView(); drawIntraday(); v.querySelectorAll('details[data-det]').forEach(d => d.ontoggle = () => { S.det = S.det || {}; const was = !!S.det[d.dataset.det]; S.det[d.dataset.det] = d.open; if (d.open && !was) render(); }); return; }
   if (S.tab === 'condor' || S.tab === 'strangle') { v.innerHTML = structView(S.tab); hook(); drawPayoff(S.tab); return; }
   if (S.tab === 'range') { v.innerHTML = rangeTabView(); hook(); return; }
-  if (S.tab === 'track') { v.innerHTML = trackView() + paperView(); drawTrack(); return; }
+  if (S.tab === 'track') { v.innerHTML = trackView() + paperView(); drawTrack(); drawTrail(); v.querySelectorAll('[data-trail]').forEach(b => b.onclick = () => { const [i, e] = b.dataset.trail.split('|'); (S.trail = S.trail || {})[i] = e; render(); }); return; }
   if (S.tab === 'analyst') { v.innerHTML = analystView(); return; }
   if (S.tab === 'pm') { v.innerHTML = pmView(); drawPm(); return; }
   if (S.tab === 'props') { v.innerHTML = propView(); v.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => decide(b.dataset.id, b.dataset.dec)); return; }
@@ -1447,6 +1514,7 @@ function panelView(p, now) {
       </tbody></table></div>
       ${p.mktOpen ? `<p class="note" style="margin:8px 0 0">Since ${p.mktOpen.hm} today: max pain ${mdelta(m.maxPain, p.mktOpen.maxPain) || '—'}, PCR ${mdelta(m.pcrOi, p.mktOpen.pcrOi, 1) || '—'}, straddle ${mdelta(m.straddle, p.mktOpen.straddle) || '—'}.</p>` : ''}</div>
   </div>` : ''}
+  ${m ? pcrSection(p, m) : ''}
   <div class="sec-h"><h2>Reassessments</h2><p>Locked by the scheduled analyst at 09:40 and 14:45 on trading days.</p></div>
   <div class="grid">
     <div class="card s7"><h3>Prediction through the series</h3><div class="sub">Expected settlement with its 68% and 90% ranges (upper and lower) at each locked reassessment</div>
@@ -1487,6 +1555,7 @@ function drawCharts(p) {
     S.charts.pain = new Chart(pc, { type: 'line', plugins: [spotLine], data: { labels: ks.map(fmt), datasets: [{ label: 'Writers pay', data: ys, borderColor: css('--fwd'), backgroundColor: css('--fwd'), borderWidth: 2, tension: .25,
       pointRadius: ks.map((k, i) => i === mi ? 6 : 0), pointBackgroundColor: ks.map((k, i) => i === mi ? css('--bad') : css('--fwd')) }] }, options: o });
   }
+  drawPcr(p);
   const dc = document.getElementById('driftChart');
   if (dc) {
     const L = locksFor(p.underlying || p.key.split('-')[0], p.expiry);
@@ -1724,15 +1793,91 @@ function trackView() {
     const cov = rows.filter(r => r.in68 != null), hits = cov.filter(r => r.in68).length;
     const cov90 = rows.filter(r => r.in90 != null), hits90 = cov90.filter(r => r.in90).length, tr = trackRows(u.name);
     out.push(`<div class="sec-h"><h2>${u.label}</h2><p>${rows.length ? rows.length + ' settled expir' + (rows.length === 1 ? 'y' : 'ies') + ', last locked call of each' : 'No settled expiry yet'}</p></div>`);
-    if (!rows.length) { out.push('<div class="card note">Scores start after the first expiry with a locked prediction settles. The analyst settles it at 09:40 the next trading day.</div>' + trackCard(u, tr)); continue; }
+    if (!rows.length) { out.push('<div class="card note">Scores start after the first expiry with a locked prediction settles. The analyst settles it at 09:40 the next trading day.</div>' + trackCard(u, tr) + trailCard(u)); continue; }
     const mf = m('errPct'), mm = m('modelErrPct'), mu = m('futErrPct');
     out.push(`<div class="kpis">${kpi('With analyst', mf.toFixed(2) + '%', 'Mean absolute error')}${kpi('Model alone', mm.toFixed(2) + '%', mf <= mm ? 'Analyst helping' : 'Analyst hurting')}${kpi('Futures price', mu.toFixed(2) + '%', mf < mu ? '<span class="up">Beaten</span>' : '<span class="down">Not beaten yet</span>')}
       ${kpi('68% range held', cov.length ? Math.round(hits / cov.length * 100) + '%' : '—', `${hits} of ${cov.length} · target ~68%`)}${kpi('90% range held', cov90.length ? Math.round(hits90 / cov90.length * 100) + '%' : '—', `${hits90} of ${cov90.length} · target ~90%`)}${kpi('Pin held', Math.round(rows.filter(r => r.pinHeld).length / rows.length * 100) + '%', 'Within a strike of max pain or gamma pin')}${kpi('Expiries', rows.length, '')}</div>`);
-    out.push(trackCard(u, tr));
+    out.push(trackCard(u, tr) + trailCard(u));
   }
   out.push(`<div class="sec-h"><h2>Signal weights in use</h2><p>Learned from settled expiries, at most 1/11th of the way per expiry. Approved proposals also apply here.</p></div><div class="card"><div class="tw"><table><thead><tr><th>Index · stage</th>${SIGNALS.map(k => `<th class="r">${NAMES[k]}</th>`).join('')}<th>Source</th></tr></thead><tbody>
     ${UNDERLYINGS.flatMap(u => Object.keys(PRIOR).map(b => { const w = applyConfig(weightSet(u.name, b), S.config, u.name); return `<tr><td class="nw">${u.label} · ${BUCKET[b]}</td>${SIGNALS.map(k => `<td class="r">${w.weights[k] == null ? '—' : pct(w.weights[k])}</td>`).join('')}<td>${w.source === 'prior' ? 'starting guess' : 'learned'}</td></tr>`; })).join('')}</tbody></table></div></div>`);
   return out.join('');
+}
+// ---- Reset trail: how each expiry's call moved from the first lock to the last, and whether resetting helps
+const outcomeSt = (idx, e) => { const o = Object.values(S.outcomes).find(x => (x.idx || x.underlying) === idx && x.expiry === e); return o ? o.settlement : null; };
+function trailExpiries(idx) {
+  return [...lastLockPerExpiry(idx).keys()].sort().filter(e => outcomeSt(idx, e) != null || e >= ist().date).slice(-8);
+}
+// accuracy of every lock grouped by trading days left: does the call get better as expiry nears, and does it beat the futures-implied level?
+function convergence(idx) {
+  const B = Array.from({ length: 6 }, () => ({ n: 0, ce: 0, fe: 0, nf: 0, h68: 0, n68: 0 }));
+  for (const e of lastLockPerExpiry(idx).keys()) {
+    const st = outcomeSt(idx, e); if (st == null) continue;
+    for (const l of locksFor(idx, e)) {
+      if (!isFinite(l.centre)) continue;
+      const b = B[Math.min(5, tradingDaysLeft(l.date, e))], fu = l.forward ?? l.future;
+      b.n++; b.ce += Math.abs(errP(l.centre, st));
+      if (fu != null && isFinite(fu)) { b.nf++; b.fe += Math.abs(errP(fu, st)); }
+      const h = inB(l.band68, st); if (h != null) { b.n68++; if (h) b.h68++; }
+    }
+  }
+  return B.map((b, i) => ({ d: i, n: b.n, call: b.n ? b.ce / b.n : null, fut: b.nf ? b.fe / b.nf : null, hold: b.n68 ? b.h68 / b.n68 * 100 : null }));
+}
+function trailCard(u) {
+  const ex = trailExpiries(u.name); if (!ex.length) return '';
+  S.trail = S.trail || {}; const sel = ex.includes(S.trail[u.name]) ? S.trail[u.name] : ex[ex.length - 1];
+  const rows = ex.slice().reverse().map(e => {
+    const st = outcomeSt(u.name, e), L = locksFor(u.name, e);
+    return `<tr><td class="nw">${dlabel(e)}${st == null ? ' <span class="pill p-info">open</span>' : ''}</td><td class="r">${st == null ? '—' : fmt(st)}</td><td><div class="rstrip">${L.map(l => {
+      const err = errP(l.centre, st == null ? l.spot : st), cls = st == null ? 'n' : inB(l.band68, st) ? 'g' : inB(l.band90, st) ? 'a' : 'r';
+      return `<span class="rc ${cls}" title="${esc(dlabel(l.date) + ' ' + (l.slot || '') + ' · call ' + fmt(l.centre) + ' · spot ' + fmt(l.spot) + (l.reason ? ' · ' + l.reason : ''))}">${sgn(err)}</span>`; }).join('')}</div></td></tr>`; }).join('');
+  const cv = convergence(u.name), any = cv.some(x => x.n);
+  return `<div class="card" style="margin-top:14px"><div style="display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;align-items:baseline"><h3>Reset trail: how the call moved</h3>
+    <span class="seg" data-trail-sel>${ex.map(e => `<button data-trail="${u.name}|${e}" aria-pressed="${e === sel}">${dlabel(e).replace(/^\w+,? /, '')}</button>`).join('')}</span></div>
+    <div class="sub">Every reset of the chosen expiry: the call with its 68% and 90% ranges, spot, the futures-implied level and the settlement. Call dots: green = 68% range held, amber = only the 90% held, red = missed both.</div>
+    <div class="chart-box tall"><canvas id="trail-${u.name}" role="img" aria-label="${u.label} reset trail for the selected expiry"></canvas></div>
+    <div class="grid" style="margin-top:14px"><div class="s7"><h3 style="font-size:14px">Every expiry at a glance</h3><div class="sub">Error of each reset against the settlement, oldest to newest. Open expiries show the call against current spot.</div>
+      <div class="tw"><table class="resets"><thead><tr><th>Expiry</th><th class="r">Settled</th><th>Resets (error vs settlement)</th></tr></thead><tbody>${rows}</tbody></table></div>
+      <div class="legend-k"><span class="rc g">68% held</span><span class="rc a">90% only</span><span class="rc r">missed</span><span class="rc n">open</span><span>Hover a chip for the reason.</span></div></div>
+    <div class="s5"><h3 style="font-size:14px">Does resetting help?</h3><div class="sub">Mean absolute error of every lock by trading days left, against the futures-implied level. Line = how often the 68% range held.</div>
+      ${any ? `<div class="chart-box short"><canvas id="conv-${u.name}" role="img" aria-label="${u.label} call error by trading days to expiry"></canvas></div><p class="note" style="margin:6px 0 0">Samples: ${cv.map(x => `${x.d === 5 ? '5+' : x.d}d: ${x.n}`).join(' · ')}. If the call is not below the futures line, the model is adding noise at that distance.</p>` : '<p class="note">Appears once an expiry with locked calls has settled.</p>'}</div></div></div>`;
+}
+function drawTrail() {
+  if (typeof Chart === 'undefined') return;
+  const tick = css('--muted'), grid = css('--line'), ce = css('--ce'), good = css('--good'), warn = css('--warn'), bad = css('--bad');
+  for (const u of UNDERLYINGS) {
+    const ex = trailExpiries(u.name); if (!ex.length) continue;
+    const sel = ex.includes((S.trail || {})[u.name]) ? S.trail[u.name] : ex[ex.length - 1], st = outcomeSt(u.name, sel), L = locksFor(u.name, sel);
+    const cv = document.getElementById('trail-' + u.name);
+    if (cv && L.length) {
+      const colour = l => st == null ? ce : inB(l.band68, st) ? good : inB(l.band90, st) ? warn : bad;
+      const o = JSON.parse(JSON.stringify({ responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false } }));
+      o.plugins = { legend: { labels: { color: tick, boxWidth: 10, boxHeight: 10, filter: i => !/ low$/.test(i.text) } }, tooltip: { callbacks: {
+        title: items => { const l = L[items[0].dataIndex]; return `${dlabel(l.date)} ${l.slot || ''} · ${tradingDaysLeft(l.date, sel)}d to expiry`; },
+        label: c => `${c.dataset.label}: ${c.parsed.y == null ? '—' : fmt(c.parsed.y)}`,
+        afterBody: items => { const l = L[items[0].dataIndex], r = l.reason ? String(l.reason) : ''; return [st != null ? `Error vs settlement ${sgn(errP(l.centre, st))}` : `Call vs spot ${sgn(errP(l.centre, l.spot))}`].concat(r ? [r.length > 150 ? r.slice(0, 147) + '…' : r] : []); } } } };
+      o.scales = { x: { grid: { display: false }, ticks: { color: tick, maxRotation: 0, autoSkipPadding: 8 } }, y: { grid: { color: grid }, border: { display: false }, ticks: { color: tick, callback: v => fmt(v) } } };
+      S.charts['trail' + u.name] = new Chart(cv, { type: 'line', data: { labels: L.map(l => dlabel(l.date).replace(/^\w+,? /, '') + ' ' + (l.slot || '')), datasets: [
+        ...bandLines(L),
+        { label: 'Call', data: L.map(l => l.centre), borderColor: ce, backgroundColor: ce, borderWidth: 2, pointRadius: 5, pointHoverRadius: 7, pointBackgroundColor: L.map(colour), pointBorderColor: L.map(colour) },
+        { label: 'Spot', data: L.map(l => l.spot), borderColor: css('--fwd'), borderDash: [5, 4], borderWidth: 1.5, pointRadius: 0 },
+        { label: 'Futures-implied', data: L.map(l => l.forward ?? l.future ?? null), borderColor: css('--fwd'), backgroundColor: css('--fwd'), borderWidth: 0, showLine: false, pointRadius: 4, pointStyle: 'triangle' },
+        ...(st != null ? [{ label: 'Settled ' + fmt(st), data: L.map(() => st), borderColor: css('--pe'), borderWidth: 2, pointRadius: 0 }] : [])] }, options: o });
+    }
+    const cc = document.getElementById('conv-' + u.name);
+    if (cc) {
+      const C = convergence(u.name), lab = C.map(x => x.d === 0 ? 'Expiry day' : x.d === 5 ? '5+ days' : x.d + 'd'), rev = lab.map((_, i) => i).reverse();
+      const R = a => rev.map(i => a[i]);
+      S.charts['conv' + u.name] = new Chart(cc, { type: 'bar', data: { labels: R(lab), datasets: [
+        { type: 'bar', label: 'Call error %', data: R(C.map(x => x.call)), backgroundColor: ce, borderRadius: 3, yAxisID: 'y', order: 2 },
+        { type: 'line', label: 'Futures-implied error %', data: R(C.map(x => x.fut)), borderColor: css('--fwd'), backgroundColor: css('--fwd'), borderWidth: 2, pointRadius: 4, pointStyle: 'triangle', yAxisID: 'y', order: 1 },
+        { type: 'line', label: '68% held', data: R(C.map(x => x.hold)), borderColor: css('--pe'), backgroundColor: css('--pe'), borderDash: [4, 3], borderWidth: 2, pointRadius: 3, yAxisID: 'y2', order: 0 }] },
+        options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
+          plugins: { legend: { labels: { color: tick, boxWidth: 10, boxHeight: 10 } }, tooltip: { callbacks: { label: c => c.parsed.y == null ? `${c.dataset.label}: —` : c.dataset.yAxisID === 'y2' ? `${c.dataset.label}: ${Math.round(c.parsed.y)}%` : `${c.dataset.label}: ${c.parsed.y.toFixed(2)}%` } } },
+          scales: { x: { grid: { display: false }, ticks: { color: tick, maxRotation: 0 } }, y: { beginAtZero: true, grid: { color: grid }, border: { display: false }, ticks: { color: tick, callback: v => v + '%' } },
+            y2: { position: 'right', min: 0, max: 100, grid: { display: false }, border: { display: false }, ticks: { color: tick, callback: v => v + '%' } } } } });
+    }
+  }
 }
 function trackCard(u, tr) {
   if (!tr.length) return '';
