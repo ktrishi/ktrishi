@@ -214,7 +214,7 @@ footer { color: var(--muted); font-size: 12px; padding-block: 18px; }
 <header class="mast">
   <div class="wrap">
     <div class="mast-top">
-      <div class="brand"><h1>F&amp;O Expiry Desk</h1><span id="asof">Nifty: 3 weeklies + monthly · Bank Nifty: monthly</span></div>
+      <div class="brand"><h1>F&amp;O Expiry Desk</h1><span id="asof">Nifty: 3 weeklies (excl. monthly) + monthly · Bank Nifty: monthly</span></div>
       <div class="ticker" id="ticker" aria-label="Index levels"></div>
       <div class="sp"></div>
       <span class="chip" id="status">Connecting to Kite…</span>
@@ -1499,7 +1499,7 @@ function render() {
   if (S.err) setStatus(S.err.code === 'server_not_connected' || S.err.code === 'needs_reauth' ? 'Kite login needed' : S.err.code && ERR_COPY[S.err.code] ? 'Kite permission needed' : 'Problem loading ' + (S.err.where || 'data'), 'alert');
   else if (S.dataMs) setStatus((market ? 'Kite ✔ live · ' : 'Market closed · ') + 'data ' + tlabel(S.dataMs) + ' IST', market ? 'live' : '');
   renderTicker();
-  $('#asof').textContent = S.dataMs ? 'Updated ' + dtlabel(S.dataMs) + ' IST · refreshes every 5 min while open in market hours' : 'Nifty: 3 weeklies + monthly · Bank Nifty: monthly';
+  $('#asof').textContent = S.dataMs ? 'Updated ' + dtlabel(S.dataMs) + ' IST · refreshes every 5 min while open in market hours' : 'Nifty: 3 weeklies (excl. monthly) + monthly · Bank Nifty: monthly';
   $('#banner').innerHTML = (S.err ? `<div class="banner bad">${esc(errText(S.err))}${Object.keys(S.panels).length ? ' Showing the last saved data below.' : ''}</div>` : '')
     + (S.flipBanner && Date.now() - S.flipBanner.ms < 30 * 60e3 ? `<div class="banner ${S.flipBanner.to === 'Down' ? 'bad' : 'info'}">⚠ ${esc(S.flipBanner.label)} trend change at ${tlabel(S.flipBanner.ms)}: ${esc(S.flipBanner.from)} → <b>${esc(S.flipBanner.to)}</b>. ${esc((S.flipBanner.reasons || []).slice(0, 2).join('; '))}. <button class="linkbtn" data-goto="intra">Intraday tab →</button></div>` : '')
     + (S.sigBanner && Date.now() - S.sigBanner.ms < 30 * 60e3 ? `<div class="banner">Opportunity line (unproven): ${esc(S.sigBanner.label)} ${esc(S.sigBanner.side)} at ${fmt(S.sigBanner.entry)}, invalid at ${fmt(S.sigBanner.stop)}, target ${fmt(S.sigBanner.target)}. <button class="linkbtn" data-goto="intra">Intraday tab →</button></div>` : '');
