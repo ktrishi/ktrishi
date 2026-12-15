@@ -43,12 +43,12 @@ test('plan picks contracts, prefixes, futures and quote calls', () => {
   assert.match(txt, /plus NFO:NIFTY26DECFUT, NFO:BANKNIFTY26DECFUT, NSE:NIFTY 50, NSE:NIFTY BANK, NSE:INDIA VIX/);
 });
 
-test('plan merges a third weekly that is also the monthly, and uses non-monthly January symbols', () => {
+test('third weekly skips the monthly expiry (15 Dec: 15, 22, 5 Jan weeklies; 29 Dec monthly) and uses non-monthly January symbols', () => {
   const d = tmp(), out = path.join(d, 'plan.json');
   run([PREP, 'plan', '--expiries', EXP, '--spot', 'NIFTY=26000,BANKNIFTY=60000', '--now', String(Date.UTC(2026, 11, 14, 4, 12)), '--out', out]);
   const g = JSON.parse(fs.readFileSync(out, 'utf8')).indices.NIFTY.contracts;
-  assert.deepEqual(g.map(x => x.kinds.join('+')), ['weekly', 'weekly2', 'weekly3+monthly']);
-  assert.equal(g[2].window, 0.07);
+  assert.deepEqual(g.map(x => x.kinds.join('+') + ':' + x.expiry), ['weekly:2026-12-15', 'weekly2:2026-12-22', 'weekly3:2027-01-05', 'monthly:2026-12-29']);
+  assert.equal(g[3].window, 0.07);
   const { prefixFor } = require('../prep');
   assert.equal(prefixFor('NIFTY', '2027-01-05', ['2027-01-05', '2027-01-26']), 'NFO:NIFTY27105');
 });

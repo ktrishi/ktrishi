@@ -20,14 +20,13 @@ const WINDOW = { weekly: 0.05, weekly2: 0.05, weekly3: 0.05, monthly: 0.07 };
 const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 const kv = s => Object.fromEntries(String(s || '').split(/[;,]/).filter(x => x.includes('=')).map(x => { const [k, v] = x.split('='); return [k.trim(), v.trim()]; }));
 
-// Contract selection, exactly as the dashboard does it: weekly/weekly2/weekly3 = 1st/2nd/3rd live expiry,
+// Contract selection, exactly as the dashboard does it: weekly/weekly2/weekly3 = 1st/2nd/3rd live non-monthly expiry,
 // monthly = the last live expiry in the first live expiry's calendar month.
 function contracts(u, all, now) {
-  const live = [...all].sort().filter(e => eng.isLive(e, now));
+  const { live, monthly, weeklies } = eng.pickContracts(all, now);
   if (!live.length) throw new Error(`no live expiry for ${u.name}`);
-  const monthly = live.filter(e => e.slice(0, 7) === live[0].slice(0, 7)).pop();
   const out = [];
-  ['weekly', 'weekly2', 'weekly3'].forEach((k, i) => { if (u.kinds.includes(k) && live[i]) out.push({ kind: k, expiry: live[i] }); });
+  ['weekly', 'weekly2', 'weekly3'].forEach((k, i) => { if (u.kinds.includes(k) && weeklies[i]) out.push({ kind: k, expiry: weeklies[i] }); });
   if (u.kinds.includes('monthly')) out.push({ kind: 'monthly', expiry: monthly });
   return { live, monthly, list: out };
 }

@@ -257,6 +257,16 @@ function ist(ms = Date.now()) {
 function closeMs(dateStr) { const [y, m, d] = dateStr.split('-').map(Number); return Date.UTC(y, m - 1, d, 10, 0); } // 15:30 IST
 function yearFrac(nowMs, expiry) { return Math.max((closeMs(expiry) - nowMs) / (365 * 864e5), 1 / (365 * 1440)); }
 function isLive(expiry, now) { return expiry > now.date || (expiry === now.date && now.hm < '15:30'); }
+// Contract selection. monthly = the last live expiry in the nearest live month. Weeklies are the live expiries that are NOT a
+// month-end expiry (the last expiry of any calendar month), so the third weekly is never the monthly: on 15 Dec the Nifty
+// weeklies are 15 Dec, 22 Dec, 5 Jan and the monthly is 29 Dec.
+function pickContracts(all, now) {
+  const live = [...new Set(all)].sort(); const liveNow = live.filter(e => isLive(e, now));
+  if (!liveNow.length) return { live: [], monthly: null, weeklies: [] };
+  const monthEnds = new Set(live.filter((e, i) => i === live.length - 1 || live[i + 1].slice(0, 7) !== e.slice(0, 7)));
+  const monthly = liveNow.filter(e => e.slice(0, 7) === liveNow[0].slice(0, 7)).pop();
+  return { live: liveNow, monthly, weeklies: liveNow.filter(e => !monthEnds.has(e)) };
+}
 function dteBucket(today, expiry) {
   let n = 0; const d = new Date(today + 'T00:00:00Z'); const end = new Date(expiry + 'T00:00:00Z');
   d.setUTCDate(d.getUTCDate() + 1);
@@ -935,14 +945,14 @@ async function refreshUnderlying(u, now) {
   if (!live.length) throw { code: 'no_expiry', message: 'No live expiry found' };
   // Weekly chains come back with future = null, so find the monthly (it carries the future): the last expiry in the
   // nearest live month, falling back to scanning the live expiries in order.
-  let monthly = live.filter(e => e.slice(0, 7) === live[0].slice(0, 7)).pop();
+  const pick = pickContracts(live, now); let monthly = pick.monthly;
   let mch = await chainFor(u, monthly);
   if (!mch.future) for (const e of live) { const c = await chainFor(u, e); if (c.future) { monthly = e; mch = c; break; } }
   if (!mch.future) throw { code: 'no_future', message: 'Kite returned no futures contract for ' + u.label };
   const futExp = mch.future.expiry_date || monthly, futId = mch.future.id;
   (S.futSym = S.futSym || {})[u.name] = futId; // the 1-minute spot call also quotes the futures for the Intraday tab
-  // weekly = nearest live expiry, weekly2/weekly3 = the next two; monthly carries the future
-  const exps = {}; ['weekly', 'weekly2', 'weekly3'].forEach((k, i) => { if (u.kinds.includes(k) && live[i]) exps[k] = live[i]; }); if (u.kinds.includes('monthly')) exps.monthly = monthly;
+  // weekly/weekly2/weekly3 = the first three non-monthly expiries; monthly carries the future
+  const exps = {}; ['weekly', 'weekly2', 'weekly3'].forEach((k, i) => { if (u.kinds.includes(k) && pick.weeklies[i]) exps[k] = pick.weeklies[i]; }); if (u.kinds.includes('monthly')) exps.monthly = monthly;
   const head = await kite({ mode: 'quote', instruments: [u.spot, VIX, futId] });
   if (!head[u.spot] || !head[futId]) throw { code: 'no_quote', message: 'Kite returned no quote for ' + u.label + ' spot or futures' };
   const spot = parseQuote(head[u.spot]).ltp, fut = parseQuote(head[futId]).ltp, vix = head[VIX] ? parseQuote(head[VIX]).ltp : null;
