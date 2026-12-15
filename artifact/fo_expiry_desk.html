@@ -850,10 +850,75 @@ function mktDaysOf(prev, date, m) {
   if (m) d.push({ date, maxPain: m.maxPain, pcrOi: m.pcrOi, straddle: m.straddle });
   return d.slice(-10);
 }
+// ---- F&O P&L ledger (pure). Per-contract P&L comes from Kite's own daily m2m, summed over the days it was captured (the
+// daily changes telescope to the lifetime P&L), or from a Zerodha Console P&L file, which wins whenever it covers the contract.
+const PNL_MONS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+function parseFno(sym) {
+  sym = String(sym || '').trim().toUpperCase();
+  let m = /^(.+?)(\d{2})([1-9OND])(\d{2})(\d+(?:\.\d+)?)(CE|PE)$/.exec(sym);
+  if (m) { const mo = '123456789OND'.indexOf(m[3]) + 1; return { name: m[1], type: m[6], strike: +m[5], weekly: true, expiry: `20${m[2]}-${String(mo).padStart(2, '0')}-${m[4]}` }; }
+  m = new RegExp('^(.+?)(\\d{2})(' + PNL_MONS.join('|') + ')(\\d+(?:\\.\\d+)?)?(CE|PE|FUT)$').exec(sym);
+  if (m && (m[5] === 'FUT') === (m[4] == null)) return { name: m[1], type: m[5], strike: m[4] ? +m[4] : null, weekly: false, month: `20${m[2]}-${String(PNL_MONS.indexOf(m[3]) + 1).padStart(2, '0')}` };
+  return null;
+}
+// Monthly contracts expire on the last Tuesday of the month (an exchange holiday moves it to the day before); `known` is any
+// confirmed expiry dates (live chains), which win over the rule.
+function monthlyExpiry(month, known) {
+  for (const k of known || []) if (k.slice(0, 7) === month) return k;
+  const [y, mo] = month.split('-').map(Number), d = new Date(Date.UTC(y, mo, 0));
+  while (d.getUTCDay() !== 2) d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+function parseCsv(text) {
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  return rows;
+}
+// Console P&L report (CSV or a sheet turned into rows): find every header row with Symbol + Realized P&L, then read the F&O contract rows under it.
+function readConsolePnl(rows) {
+  const out = {}; let col = null, n = 0;
+  const num = v => { const x = parseFloat(String(v == null ? '' : v).replace(/[,₹\s]/g, '')); return Number.isFinite(x) ? x : null; };
+  for (const r of rows) {
+    const cells = r.map(c => String(c == null ? '' : c).trim().toLowerCase());
+    const si = cells.indexOf('symbol'), pi = cells.findIndex(c => /^realised p&l$|^realized p&l$|^realised p&l \(|^realized p&l \(/.test(c));
+    if (si >= 0 && pi >= 0) { col = { s: si, p: pi }; continue; }
+    if (!col) continue;
+    const sym = String(r[col.s] == null ? '' : r[col.s]).trim().toUpperCase(), v = num(r[col.p]);
+    if (parseFno(sym) && v != null) { out[sym] = Math.round((out[sym] || 0) + v); n++; }
+  }
+  return { symbols: out, count: n };
+}
+// days: {date: {capturedMs, rows:[{s, m, q}]}}; imp: {symbol: pnl}; known: confirmed expiry dates; now: ist(); returns one row per index/expiry.
+function pnlLedger(days, imp, known, now) {
+  const syms = {};
+  for (const date of Object.keys(days || {}).sort()) {
+    const d = days[date];
+    for (const r of d.rows || []) { const x = syms[r.s] = syms[r.s] || { s: r.s, m: 0, q: 0, last: null, capMs: 0 }; x.m += +r.m || 0; x.q = +r.q || 0; x.last = date; x.capMs = d.capturedMs || 0; }
+  }
+  for (const s of Object.keys(imp || {})) syms[s] = Object.assign(syms[s] || { s, m: 0, q: 0, last: null, capMs: 0 }, { imp: imp[s] });
+  const g = {};
+  for (const x of Object.values(syms)) {
+    const f = parseFno(x.s); if (!f) continue;
+    const expiry = f.weekly ? f.expiry : monthlyExpiry(f.month, known), key = f.name + '|' + (f.weekly ? expiry : f.month);
+    const e = g[key] = g[key] || { name: f.name, expiry, weekly: f.weekly, pnl: 0, legs: 0, open: 0, kite: 0, console: 0, thin: 0 };
+    const done = !isLive(expiry, now);
+    e.legs++; e.pnl += x.imp != null ? x.imp : x.m;
+    if (x.imp != null) e.console++; else { e.kite++; if (!done && x.q) e.open++; if (done && x.capMs < closeMs(expiry) - 5 * 60e3) e.thin++; }
+  }
+  return Object.values(g).map(e => ({ ...e, pnl: Math.round(e.pnl), done: !isLive(e.expiry, now) })).sort((a, b) => a.expiry < b.expiry ? -1 : a.expiry > b.expiry ? 1 : a.name < b.name ? -1 : 1);
+}
+
 /*ENGINE-END*/
 
 // ---------- connector + store
-const S = { mcp: null, db: null, indices: {}, panels: {}, locks: {}, outcomes: {}, weights: {}, hist: {}, trades: [], tradescores: [], intra: {}, diary: {}, tab: 'intra', tbSel: null, sel: {}, oiMode: {}, charts: {}, busy: false, err: null, dataMs: null };
+const S = { mcp: null, db: null, indices: {}, panels: {}, locks: {}, outcomes: {}, weights: {}, hist: {}, trades: [], tradescores: [], pnlDays: {}, pnlImp: {}, pnlImpMs: null, pnlStatus: null, spotDate: null, intra: {}, diary: {}, tab: 'intra', tbSel: null, sel: {}, oiMode: {}, charts: {}, busy: false, err: null, dataMs: null };
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 // Every Kite call gives up after 25 s, so one stuck request can never freeze the page's refresh cycle.
@@ -892,6 +957,7 @@ async function dbSet(path, body) { if (!S.db) return false; try { await S.db.doc
 async function loadStore() {
   for (const d of await dbAll('latest')) { if (d.id.startsWith('index-')) S.indices[d.id.slice(6)] = d; else if (d.id.startsWith('hist-')) S.hist[d.id.slice(5)] = d; else S.panels[d.id] = d; }
   S.trades = await dbAll('trades');
+  for (const d of await dbAll('pnl')) { if (d.id === 'imp') { S.pnlImp = d.r || {}; S.pnlImpMs = d.savedMs || null; } else if (d.id.startsWith('k-')) S.pnlDays[d.date] = d; }
   for (const d of await dbAll('diary')) S.diary[d.id] = d;
   S.tradescores = await dbAll('tradescores');
   for (const d of await dbAll('locks')) S.locks[d.id] = d;
@@ -957,6 +1023,7 @@ async function refreshUnderlying(u, now) {
   if (!head[u.spot] || !head[futId]) throw { code: 'no_quote', message: 'Kite returned no quote for ' + u.label + ' spot or futures' };
   const spot = parseQuote(head[u.spot]).ltp, fut = parseQuote(head[futId]).ltp, vix = head[VIX] ? parseQuote(head[VIX]).ltp : null;
   const spotTs = head[u.spot] && head[u.spot].timestamp;
+  if (spotTs) S.spotDate = String(spotTs).slice(0, 10);
   const prevClose = head[u.spot] && head[u.spot].ohlc ? +head[u.spot].ohlc.close || null : null;
   S.indices[u.name] = { label: u.label, spot, prevClose, vix, ms: Date.now() }; S.spotMs = Date.now();
   dbSet('latest/index-' + u.name, S.indices[u.name]);
@@ -1023,6 +1090,7 @@ async function refresh() {
     try { await refreshUnderlying(u, now); ok++; } catch (e) { if (!S.err) S.err = Object.assign({ where: u.label }, e && typeof e === 'object' ? { code: e.code, message: e.message } : { message: String(e) }); }
   }
   if (ok) S.dataMs = Date.now();
+  if (ok) { try { await capturePnl(now); } catch (e) { S.pnlStatus = 'Could not read positions from Kite: ' + ((e && (e.message || e.code)) || 'error'); } }
   S.busy = false; $('#refresh').disabled = false; render();
 }
 
@@ -1337,11 +1405,89 @@ function dlabel(d) { const dt = new Date(d + 'T00:00:00Z'); return dt.toLocaleDa
 function tlabel(ms) { return new Date(ms).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }); }
 function dtlabel(ms) { return new Date(ms).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kolkata' }); }
 function setStatus(text, cls) { const s = $('#status'); s.textContent = text; s.className = 'chip ' + (cls || ''); }
+// ---------- F&O P&L tab: Kite's daily m2m per contract, summed per expiry from 1 April (Console P&L file wins where imported)
+const FY_START = '2026-04-01';
+const inr = x => (x < 0 ? '−' : '+') + '₹' + Math.abs(Math.round(x)).toLocaleString('en-IN');
+async function capturePnl(now) {
+  if (!S.db || now.dow === 0 || now.dow === 6 || now.hm < '09:20') return; // before 09:20 Kite still shows yesterday's m2m
+  if (S.spotDate !== now.date) { S.pnlStatus = 'No live quote dated today (market holiday?), so today was not captured.'; return; }
+  let all = [];
+  for (let from = 0, i = 0; i < 4; i++, from += 500) { const r = await kiteTool('portfolio', { mode: 'positions', from, limit: 500 }); const l = Array.isArray(r) ? r : (r && r.data) || []; all = all.concat(l); if (l.length < 500) break; }
+  const net = all.some(x => x.view === 'net') ? all.filter(x => x.view === 'net') : all;
+  const rows = net.filter(x => parseFno(x.tradingsymbol) && /^(NFO|BFO)$/.test(x.exchange || 'NFO')).map(x => ({ s: x.tradingsymbol, m: Math.round((+x.m2m || 0) * 100) / 100, q: +x.quantity || 0 }));
+  if (!rows.length) { S.pnlStatus = null; return; }
+  const old = S.pnlDays[now.date], merged = new Map((old ? old.rows : []).map(r => [r.s, r]));
+  for (const r of rows) merged.set(r.s, r);
+  const out = [...merged.values()], same = old && JSON.stringify(old.rows) === JSON.stringify(out);
+  if (same && (now.hm < '15:25' || (old.capturedMs || 0) >= closeMs(now.date) - 5 * 60e3)) return;
+  const doc = { date: now.date, capturedMs: Date.now(), rows: out };
+  if (await dbSet('pnl/k-' + now.date, doc)) { S.pnlDays[now.date] = doc; S.pnlStatus = null; } else S.pnlStatus = 'Could not save today’s P&L capture.';
+}
+async function importPnl(file) {
+  const st = $('#pnl-msg'); if (!file) return;
+  try {
+    let rows;
+    if (/\.xlsx?$/i.test(file.name)) {
+      if (typeof XLSX === 'undefined') await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = ok; sc.onerror = () => no(new Error('could not load the spreadsheet reader')); document.head.appendChild(sc); });
+      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); rows = [];
+      for (const n of wb.SheetNames) rows.push(...XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' }));
+    } else rows = parseCsv(await file.text());
+    const r = readConsolePnl(rows);
+    if (!r.count) { st.textContent = 'No F&O contract rows with a Realized P&L column were found in that file. Use Console → Reports → P&L → F&O.'; return; }
+    S.pnlImp = { ...S.pnlImp, ...r.symbols };
+    const ok = await dbSet('pnl/imp', { r: S.pnlImp, savedMs: Date.now() });
+    S.pnlImpMs = Date.now(); render();
+    $('#pnl-msg').textContent = ok ? `Imported ${r.count} contracts.` : 'Read the file but could not save it.';
+  } catch (e) { st.textContent = 'Could not read that file: ' + ((e && e.message) || e); }
+}
+function pnlRows() {
+  const known = [...new Set(Object.values(S.panels).map(p => p.expiry).filter(Boolean))];
+  return pnlLedger(S.pnlDays, S.pnlImp, known, ist()).filter(e => e.expiry >= FY_START);
+}
+function pnlView() {
+  const L = pnlRows(), dates = Object.keys(S.pnlDays).sort(), done = L.filter(e => e.done);
+  const sum = a => a.reduce((x, e) => x + e.pnl, 0), tot = sum(L), wk = sum(L.filter(e => e.weekly)), mo = sum(L.filter(e => !e.weekly));
+  const byExp = new Map(); for (const e of L) { const k = e.expiry + (e.weekly ? 'w' : 'm'); byExp.set(k, (byExp.get(k) || 0) + e.pnl); }
+  const vals = [...byExp.values()], cls = x => x >= 0 ? 'up' : 'dn';
+  const names = [...new Set(L.map(e => e.name))].map(n => { const a = L.filter(e => e.name === n); return { n, w: sum(a.filter(e => e.weekly)), m: sum(a.filter(e => !e.weekly)), t: sum(a) }; });
+  const gaps = []; if (dates.length) for (let d = new Date(dates[0] + 'T00:00:00Z'); d.toISOString().slice(0, 10) < ist().date; d.setUTCDate(d.getUTCDate() + 1)) { const k = d.toISOString().slice(0, 10), w = d.getUTCDay(); if (w > 0 && w < 6 && !S.pnlDays[k]) gaps.push(k); }
+  const kpi = (l, v, d, c) => `<div class="card kpi"><div class="l">${l}</div><div class="v ${c || ''}">${v}</div><div class="d">${d || ''}</div></div>`;
+  const best = L.length ? L.reduce((a, e) => e.pnl > a.pnl ? e : a) : null, worst = L.length ? L.reduce((a, e) => e.pnl < a.pnl ? e : a) : null;
+  const upN = [...byExp.values()].filter(x => x > 0).length;
+  let cum = 0;
+  const trs = L.map(e => { cum += e.pnl; const tag = e.done ? (e.console ? '<span class="pill p-good">Console</span>' : e.thin ? '<span class="pill p-warn" title="Last Kite capture was before 15:25 on expiry day, so the final hours may be missing. Import Console P&L to confirm.">check</span>' : '<span class="pill p-info">Kite</span>') : '<span class="pill p-neutral">live</span>';
+    return `<tr><td class="nw">${esc(dlabel(e.expiry))}</td><td>${esc(e.name)}</td><td>${e.weekly ? 'Weekly' : 'Monthly'}</td><td class="r">${e.legs}</td><td class="r ${cls(e.pnl)}">${inr(e.pnl)}${e.open ? ` <small class="mut">${e.open} open</small>` : ''}</td><td class="r ${cls(cum)}">${inr(cum)}</td><td>${tag}</td></tr>`; }).reverse();
+  return `<div class="kpis">${kpi('Net since 1 Apr', inr(tot), `${L.length} expiry rows · gross of charges`, cls(tot))}${kpi('Weeklies', inr(wk), '', cls(wk))}${kpi('Monthlies', inr(mo), '', cls(mo))}
+    ${kpi('Expiries in profit', vals.length ? upN + ' of ' + vals.length : '—', done.length ? 'settled ' + new Set(done.map(e => e.expiry)).size : '')}${kpi('Best', best ? inr(best.pnl) : '—', best ? esc(best.name + ' ' + dlabel(best.expiry)) : '', best ? cls(best.pnl) : '')}${kpi('Worst', worst ? inr(worst.pnl) : '—', worst ? esc(worst.name + ' ' + dlabel(worst.expiry)) : '', worst ? cls(worst.pnl) : '')}</div>
+  ${S.pnlStatus ? `<div class="banner" style="margin-top:14px">${esc(S.pnlStatus)}</div>` : ''}
+  <div class="grid" style="margin-top:14px">
+    <div class="card s12"><h3>Result by expiry</h3><p class="sub">Bars are each expiry’s result; the line is the running total.</p><div class="chart-box">${L.length ? '<canvas id="pnl-chart"></canvas>' : '<div class="empty">Nothing captured yet. Open this page on trading days, or import a Console P&L file below.</div>'}</div></div>
+    <div class="card s8"><h3>Expiries</h3><p class="sub">Newest first. “Kite” = summed from Kite’s daily mark-to-market; “Console” = from your Console P&L file; “check” = captured before the close on expiry day.</p><div class="tw"><table><thead><tr><th>Expiry</th><th>Index</th><th>Type</th><th class="r">Legs</th><th class="r">P&amp;L</th><th class="r">Running</th><th>Source</th></tr></thead><tbody>${trs.join('') || '<tr><td colspan="7" class="mut">No expiries yet.</td></tr>'}</tbody></table></div></div>
+    <div class="card s4"><h3>By index</h3><div class="tw"><table><thead><tr><th>Index</th><th class="r">Weekly</th><th class="r">Monthly</th><th class="r">Total</th></tr></thead><tbody>${names.map(x => `<tr><td>${esc(x.n)}</td><td class="r ${cls(x.w)}">${inr(x.w)}</td><td class="r ${cls(x.m)}">${inr(x.m)}</td><td class="r ${cls(x.t)}"><b>${inr(x.t)}</b></td></tr>`).join('') || '<tr><td colspan="4" class="mut">—</td></tr>'}</tbody></table></div></div>
+    <div class="card s12"><h3>Data and history</h3>
+      <p class="note">Kite only reports today and carried positions, not history. This tab saves each day’s mark-to-market per contract while the page is open (09:20 onwards, so open it once after 15:30) and adds them up per expiry. ${dates.length ? `Captured ${dates.length} day${dates.length > 1 ? 's' : ''}, ${esc(dlabel(dates[0]))} to ${esc(dlabel(dates[dates.length - 1]))}.` : 'No days captured yet.'}${gaps.length ? ` No capture on ${gaps.length} weekday${gaps.length > 1 ? 's' : ''} since: ${esc(gaps.slice(-8).map(dlabel).join(', '))}${gaps.length > 8 ? ' …' : ''} (exchange holidays also show here).` : ''}</p>
+      <p class="note"><b>History from 1 April:</b> download Console → Reports → P&amp;L → F&amp;O for 1 Apr 2026 to today (CSV or Excel) and import it. Its contract-wise figures replace Kite’s for those contracts, so gaps and thin days are covered. ${S.pnlImpMs ? `Last import ${esc(dtlabel(S.pnlImpMs))} IST, ${Object.keys(S.pnlImp).length} contracts.` : ''}</p>
+      <p><input id="pnl-file" type="file" accept=".csv,.xlsx,.xls"> <span id="pnl-msg" class="note"></span></p>
+      <p class="note">All figures are gross: brokerage, STT, exchange fees and GST are not deducted. Expiry-day marks use the last traded price, which can differ slightly from the exchange settlement price.</p></div>
+  </div>`;
+}
+function drawPnl() {
+  const cv = document.getElementById('pnl-chart'); if (!cv || typeof Chart === 'undefined') return;
+  const by = new Map(); for (const e of pnlRows()) { const k = e.expiry + (e.weekly ? 'w' : 'm'); by.set(k, (by.get(k) || 0) + e.pnl); }
+  const ks = [...by.keys()].sort(), vals = ks.map(k => by.get(k)); let c = 0; const run = vals.map(v => (c += v));
+  const tick = css('--muted'), grid = css('--line');
+  S.charts.pnl = new Chart(cv, { type: 'bar', data: { labels: ks.map(k => dlabel(k.slice(0, 10)) + (k.endsWith('m') ? ' (M)' : '')), datasets: [
+    { type: 'bar', label: 'Expiry result', data: vals, backgroundColor: vals.map(v => v >= 0 ? css('--good') : css('--bad')), order: 2 },
+    { type: 'line', label: 'Running total', data: run, borderColor: css('--accent'), backgroundColor: css('--accent'), pointRadius: 2, tension: 0, order: 1 }] },
+    options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { labels: { color: tick, boxWidth: 10, boxHeight: 10 } }, tooltip: { callbacks: { label: x => `${x.dataset.label}: ${inr(x.parsed.y)}` } } },
+      scales: { x: { ticks: { color: tick, maxRotation: 60 }, grid: { display: false } }, y: { ticks: { color: tick, callback: v => inr(v) }, grid: { color: grid } } } } });
+}
 function tabs() {
   const flipOn = S.flipBanner && Date.now() - S.flipBanner.ms < 30 * 60e3;
   const list = [['intra', 'Intraday' + (flipOn ? ' ⚠' : '')], ['today', 'Today']];
   for (const u of UNDERLYINGS) list.push([u.name, u.label, S.panels[`${u.name}-${u.kinds[0]}`]]);
-  list.push(['condor', 'Iron condor'], ['strangle', 'Short strangle'], ['range', 'Range view']);
+  list.push(['condor', 'Iron condor'], ['strangle', 'Short strangle'], ['range', 'Range view'], ['pnl', 'F&O P&L']);
   const pend = (S.proposals || []).filter(p => p.status === 'pending').length;
   list.push(['analyst', 'Analyst'], ['track', 'Track record'], ['pm', 'Post-mortems'], ['props', 'Proposals' + (pend ? ' (' + pend + ')' : '')], ['method', 'How it works']);
   $('#tabs').innerHTML = list.map(([id, l, p]) => `<button class="tab" role="tab" aria-selected="${S.tab === id}" data-t="${id}">${esc(l)}${p ? `<span class="n">${dlabel(p.expiry)}</span>` : ''}</button>`).join('');
@@ -1366,6 +1512,7 @@ function render() {
   if (S.tab === 'condor' || S.tab === 'strangle') { v.innerHTML = structView(S.tab); hook(); drawPayoff(S.tab); return; }
   if (S.tab === 'range') { v.innerHTML = rangeTabView(); hook(); return; }
   if (S.tab === 'track') { v.innerHTML = trackView() + paperView(); drawTrack(); drawTrail(); v.querySelectorAll('[data-trail]').forEach(b => b.onclick = () => { const [i, e] = b.dataset.trail.split('|'); (S.trail = S.trail || {})[i] = e; render(); }); return; }
+  if (S.tab === 'pnl') { v.innerHTML = pnlView(); drawPnl(); const fi = $('#pnl-file'); if (fi) fi.onchange = () => importPnl(fi.files && fi.files[0]); return; }
   if (S.tab === 'analyst') { v.innerHTML = analystView(); return; }
   if (S.tab === 'pm') { v.innerHTML = pmView(); drawPm(); return; }
   if (S.tab === 'props') { v.innerHTML = propView(); v.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => decide(b.dataset.id, b.dataset.dec)); return; }
