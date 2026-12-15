@@ -1934,12 +1934,12 @@ function trackRows(idx) {
 }
 // the reset path of one settled expiry, with each call scored against the settlement
 function resetPath(idx, expiry, settle) {
-  const L = locksFor(idx, expiry).map(l => ({ l, err: errP(l.centre, settle), in68: inB(l.band68, settle), in90: inB(l.band90, settle) }));
+  const L = locksFor(idx, expiry).map(l => ({ l, err: errP(l.centre, settle), in68: inB(l.band68, settle), in50: inB(band50(l.band68), settle), in90: inB(l.band90, settle) }));
   if (!L.length) return null;
   const sc = L.filter(r => r.err != null), best = sc.length ? sc.reduce((a, r) => Math.abs(r.err) < Math.abs(a.err) ? r : a) : null;
   const first = L[0], lastR = L[L.length - 1], r68 = L.filter(r => r.in68 != null), r90 = L.filter(r => r.in90 != null);
   const wid = r => r.l.band68 ? r.l.band68[1] - r.l.band68[0] : null;
-  return { L, best, first, last: lastR, h68: r68.filter(r => r.in68).length, n68: r68.length, h90: r90.filter(r => r.in90).length, n90: r90.length,
+  return { L, best, first, last: lastR, h68: r68.filter(r => r.in68).length, n68: r68.length, h50: r68.filter(r => r.in50).length, h90: r90.filter(r => r.in90).length, n90: r90.length,
     drift: first.err != null && lastR.err != null ? Math.abs(lastR.err) - Math.abs(first.err) : null,
     narrow: wid(first) && wid(lastR) ? wid(lastR) / wid(first) : null };
 }
@@ -1985,7 +1985,7 @@ function trailExpiries(idx) {
 }
 // accuracy of every lock grouped by trading days left: does the call get better as expiry nears, and does it beat the futures-implied level?
 function convergence(idx) {
-  const B = Array.from({ length: 6 }, () => ({ n: 0, ce: 0, fe: 0, nf: 0, h68: 0, n68: 0 }));
+  const B = Array.from({ length: 6 }, () => ({ n: 0, ce: 0, fe: 0, nf: 0, h68: 0, n68: 0, h50: 0, n50: 0 }));
   for (const e of lastLockPerExpiry(idx).keys()) {
     const st = outcomeSt(idx, e); if (st == null) continue;
     for (const l of locksFor(idx, e)) {
@@ -1993,10 +1993,10 @@ function convergence(idx) {
       const b = B[Math.min(5, tradingDaysLeft(l.date, e))], fu = l.forward ?? l.future;
       b.n++; b.ce += Math.abs(errP(l.centre, st));
       if (fu != null && isFinite(fu)) { b.nf++; b.fe += Math.abs(errP(fu, st)); }
-      const h = inB(l.band68, st); if (h != null) { b.n68++; if (h) b.h68++; }
+      const h = inB(l.band68, st); if (h != null) { b.n68++; if (h) b.h68++; const h5 = inB(band50(l.band68), st); b.n50++; if (h5) b.h50++; }
     }
   }
-  return B.map((b, i) => ({ d: i, n: b.n, call: b.n ? b.ce / b.n : null, fut: b.nf ? b.fe / b.nf : null, hold: b.n68 ? b.h68 / b.n68 * 100 : null }));
+  return B.map((b, i) => ({ d: i, n: b.n, call: b.n ? b.ce / b.n : null, fut: b.nf ? b.fe / b.nf : null, hold: b.n68 ? b.h68 / b.n68 * 100 : null, hold50: b.n50 ? b.h50 / b.n50 * 100 : null }));
 }
 function trailCard(u) {
   const ex = trailExpiries(u.name); if (!ex.length) return '';
@@ -2046,6 +2046,7 @@ function drawTrail() {
       S.charts['conv' + u.name] = new Chart(cc, { type: 'bar', data: { labels: R(lab), datasets: [
         { type: 'bar', label: 'Call error %', data: R(C.map(x => x.call)), backgroundColor: ce, borderRadius: 3, yAxisID: 'y', order: 2 },
         { type: 'line', label: 'Futures-implied error %', data: R(C.map(x => x.fut)), borderColor: css('--fwd'), backgroundColor: css('--fwd'), borderWidth: 2, pointRadius: 4, pointStyle: 'triangle', yAxisID: 'y', order: 1 },
+        { type: 'line', label: '50% held', data: R(C.map(x => x.hold50)), borderColor: css('--accent'), backgroundColor: css('--accent'), borderDash: [2, 3], borderWidth: 2, pointRadius: 3, yAxisID: 'y2', order: 0 },
         { type: 'line', label: '68% held', data: R(C.map(x => x.hold)), borderColor: css('--pe'), backgroundColor: css('--pe'), borderDash: [4, 3], borderWidth: 2, pointRadius: 3, yAxisID: 'y2', order: 0 }] },
         options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
           plugins: { legend: { labels: { color: tick, boxWidth: 10, boxHeight: 10 } }, tooltip: { callbacks: { label: c => c.parsed.y == null ? `${c.dataset.label}: —` : c.dataset.yAxisID === 'y2' ? `${c.dataset.label}: ${Math.round(c.parsed.y)}%` : `${c.dataset.label}: ${c.parsed.y.toFixed(2)}%` } } },
@@ -2091,7 +2092,7 @@ function pmView() {
     if (!rp) return `<div class="card s6">${head}${story}</div>`;
     const lbl = r => `${dlabel(r.l.date)} ${esc(r.l.slot || '')}`;
     const summary = `<div class="kpis" style="margin:10px 0">${kpi('Resets', rp.L.length, `${lbl(rp.first)} → ${lbl(rp.last)}`)}${kpi('First call', sgn(rp.first.err), fmt(rp.first.l.centre))}${kpi('Last call', sgn(rp.last.err), fmt(rp.last.l.centre))}
-      ${kpi('Best call', rp.best ? sgn(rp.best.err) : '—', rp.best ? fmt(rp.best.l.centre) + ' · ' + lbl(rp.best) : '')}${kpi('68% held', rp.n68 ? rp.h68 + ' of ' + rp.n68 : '—', 'resets whose range held')}${kpi('90% held', rp.n90 ? rp.h90 + ' of ' + rp.n90 : '—', 'resets whose range held')}</div>
+      ${kpi('Best call', rp.best ? sgn(rp.best.err) : '—', rp.best ? fmt(rp.best.l.centre) + ' · ' + lbl(rp.best) : '')}${kpi('50% held', rp.n68 ? rp.h50 + ' of ' + rp.n68 : '—', 'resets whose range held')}${kpi('68% held', rp.n68 ? rp.h68 + ' of ' + rp.n68 : '—', 'resets whose range held')}${kpi('90% held', rp.n90 ? rp.h90 + ' of ' + rp.n90 : '—', 'resets whose range held')}</div>
       <p class="note" style="margin:0 0 8px">${rp.drift == null ? '' : Math.abs(rp.drift) < 0.05 ? 'Resetting made little difference: the last call was about as close as the first.' : rp.drift < 0 ? `Resetting helped: the last call was ${Math.abs(rp.drift).toFixed(2)} percentage points closer to the settlement than the first.` : `Resetting hurt: the last call was ${rp.drift.toFixed(2)} percentage points further from the settlement than the first.`}${rp.narrow ? ` The 68% range ${rp.narrow < 1 ? 'narrowed to ' + Math.round(rp.narrow * 100) + '% of its first width' : 'widened to ' + Math.round(rp.narrow * 100) + '% of its first width'} as expiry neared.` : ''}</p>`;
     const table = `<div class="tw"><table class="resets"><thead><tr><th>Reset</th><th class="r">Spot</th><th class="r">Call</th><th class="r">Error</th><th class="r">68% lower–upper</th><th class="r">90% lower–upper</th><th>Held</th><th>Why it changed</th></tr></thead><tbody>
       ${rp.L.slice().reverse().map(r => `<tr class="${r === rp.last ? 'last' : ''}${r === rp.best ? ' best' : ''}"><td>${lbl(r)}${r.l.kind && r.l.kind !== p.kind ? ` <small class="mut">as ${esc(r.l.kind)}</small>` : ''}</td><td class="r">${fmt(r.l.spot)}</td><td class="r">${fmt(r.l.centre)}</td><td class="r">${sgn(r.err)}</td><td class="r">${bandTxt(r.l.band68)}</td><td class="r">${bandTxt(r.l.band90)}</td><td>${heldPill(r.in68, '68')} ${heldPill(r.in90, '90')}</td><td class="why">${esc(r.l.reason || '')}</td></tr>`).join('')}</tbody></table></div>

@@ -44,7 +44,7 @@ function scoreLock(lock, settle) {
     centre: lock.centre, modelCentre, future: lock.future, sigma: lock.sigma, settlement: settle,
     errPct: pct(lock.centre, settle), modelErrPct: pct(modelCentre, settle), futErrPct: pct(lock.forward ?? lock.future, settle),
     kEff: lock.kEff ?? (lock.modelBand68 && lock.sigma ? (lock.modelBand68[1] - lock.modelBand68[0]) / 2 / lock.sigma : null),
-    in68: inside(lock.band68, settle), in90: inside(lock.band90, settle),
+    in68: inside(lock.band68, settle), in50: lock.band68 ? inside(ENG().band50(lock.band68), settle) : null, in90: inside(lock.band90, settle),
     zModel: lock.sigma ? Math.abs(settle - modelCentre) / lock.sigma : null,
     signalErrs: Object.fromEntries(Object.entries(lock.centres || {}).map(([k, c]) => [k, pct(c, settle)])),
     eventsHigh: !!lock.eventsHigh, miss: miss.type, pinHeld: miss.pinHeld,
