@@ -2,7 +2,7 @@
 // Loads the prediction engine straight out of the dashboard page so the analyst and the page can never disagree.
 const fs = require('node:fs');
 
-const EXPORTS = ['UNDERLYINGS', 'PRIOR', 'PRIOR_K', 'SIGNALS', 'ist', 'closeMs', 'yearFrac', 'isLive', 'pickContracts', 'parseFno', 'monthlyExpiry', 'parseCsv', 'readConsolePnl', 'pnlLedger', 'dteBucket', 'ncdf', 'b76',
+const EXPORTS = ['UNDERLYINGS', 'PRIOR', 'PRIOR_K', 'SIGNALS', 'ist', 'closeMs', 'yearFrac', 'isLive', 'pickContracts', 'band50', 'parseFno', 'monthlyExpiry', 'parseCsv', 'readConsolePnl', 'pnlLedger', 'dteBucket', 'ncdf', 'b76',
   'impliedVol', 'computeSignals', 'predict', 'fmt', 'compare', 'scoreLocks', 'refit', 'trackRecord', 'percentile', 'clamp', 'applyConfig', 'mergeConfig', 'DEFAULT_CONFIG',
   'realizedVol', 'trendRegime', 'fairVol', 'fitSmile', 'impliedDist', 'gridCdf', 'gridQuantile', 'evalLegs', 'bandFinder', 'tradeVerdict', 'rangeView', 'tradeBands', 'eventBefore', 'closesFor', 'paperRecord', 'eventRisk', 'tradingDaysFrac',
   'buildupOf', 'vwapOf', 'pivots', 'openingRange', 'trendScore', 'trendTracker', 'reversalWatch', 'signalCheck', 'scoreSignal', 'tomorrowBias', 'BUILDUP', 'oiShift', 'activeOptions', 'trendStream', 'marketStats', 'pcrRead', 'mktDaysOf'];

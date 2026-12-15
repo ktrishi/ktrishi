@@ -35,3 +35,9 @@ test('ledger sums daily m2m per contract, lets Console override, groups by expir
   const m = eng.pnlLedger({ '2026-12-29': { capturedMs: ms('2026-12-29', 9, 55), rows: [{ s: 'BANKNIFTY26DEC60000CE', m: 700, q: 0 }, { s: 'NIFTY26DECFUT', m: -200, q: 0 }] } }, {}, [], eng.ist(Date.UTC(2026, 11, 30)));
   assert.deepEqual(m.map(e => [e.name, e.weekly, e.expiry, e.pnl]), [['BANKNIFTY', false, '2026-12-29', 700], ['NIFTY', false, '2026-12-29', -200]]);
 });
+
+test('band50 is the 68% band scaled by 0.6745 around its centre', () => {
+  const b = eng.band50([24900, 25100]);
+  assert.ok(Math.abs(b[0] - (25000 - 100 * 0.6745)) < 1e-9 && Math.abs(b[1] - (25000 + 100 * 0.6745)) < 1e-9);
+  assert.equal(eng.band50(null), null);
+});

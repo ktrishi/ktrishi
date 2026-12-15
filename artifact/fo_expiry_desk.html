@@ -106,6 +106,9 @@ button.lad-row:hover { background: var(--surface2); }
 .lad-bar { position: relative; height: 16px; border-radius: 8px; background: var(--surface2); }
 .lad-bar i { position: absolute; top: 0; height: 100%; border-radius: 8px; }
 .lad-bar .l90 { background: var(--g90); } .lad-bar .l68 { background: var(--g68); }
+.lad-bar .l50 { background: rgba(154,107,28,.85); }
+.scale .b50 { position: absolute; top: 0; height: 100%; background: var(--hero-line); border-radius: 7px; }
+.scale .edge.e50 { top: 100px; color: var(--hero-ink); } .scale .edge.e50 b { font-weight: 700; }
 .lad-bar .lexp { width: 4px; top: -5px; height: 26px; border-radius: 2px; background: var(--ink); transform: translateX(-50%); }
 .lad-bar .lspot { width: 0; top: -9px; height: 34px; border-radius: 0; border-left: 2px dashed var(--muted); }
 .lad-bar.lab { margin-block: 20px 22px; }
@@ -396,6 +399,9 @@ function scoreLocks(locks, settlement) {
     in90: l.band90 ? settlement >= l.band90[0] && settlement <= l.band90[1] : null,
     signalErrs: Object.fromEntries(Object.entries(l.centres || {}).map(([k, c]) => [k, pct(c)])), fwdErrPct: pct(l.forward) }));
 }
+// A tighter band for sharper reading: the middle 50%, derived from the 68% band by the normal ratio (0.6745 sigma per 1 sigma). Display only; not a model output.
+const Z50 = 0.6745;
+function band50(b68) { if (!b68) return null; const c = (b68[0] + b68[1]) / 2, h = (b68[1] - b68[0]) / 2 * Z50; return [c - h, c + h]; }
 function percentile(xs, q) { xs = [...xs].sort((a, b) => a - b); if (xs.length === 1) return xs[0]; const p = q * (xs.length - 1), lo = Math.floor(p), hi = Math.min(lo + 1, xs.length - 1); return xs[lo] + (xs[hi] - xs[lo]) * (p - lo); }
 function refit(rows, prior, lam = 10) {
   const n = new Set(rows.map(r => r.expiry)).size, a = n + lam > 0 ? n / (n + lam) : 0;
@@ -1593,11 +1599,11 @@ function ladderView(u, now, selKey) {
     <div class="lad-wrap"><div class="lad-row axis"><span></span><span class="lad-axis">${ticks.map(t => `<span style="left:${pos(t)}%">${fmt(t)}</span>`).join('')}</span><span></span></div>
     ${rows.map(({ p, pr }) => { const d = tradingDaysLeft(now.date, p.expiry); return `<button type="button" class="lad-row${p.key === selKey ? ' on' : ''}" data-key="${p.key}" aria-pressed="${p.key === selKey}">
       <span class="lad-lab"><b>${dlabel(p.expiry)}</b><small>${KIND[p.kind]} · ${d === 0 ? 'expires today' : d + ' trading day' + (d === 1 ? '' : 's')}</small></span>
-      <span class="lad-bar${pr.band90 ? ' lab' : ''}">${pr.band90 ? `<i class="l90" style="left:${pos(pr.band90[0])}%;width:${pos(pr.band90[1]) - pos(pr.band90[0])}%"></i><i class="l68" style="left:${pos(pr.band68[0])}%;width:${pos(pr.band68[1]) - pos(pr.band68[0])}%"></i>
+      <span class="lad-bar${pr.band90 ? ' lab' : ''}">${pr.band90 ? `<i class="l90" style="left:${pos(pr.band90[0])}%;width:${pos(pr.band90[1]) - pos(pr.band90[0])}%"></i><i class="l68" style="left:${pos(pr.band68[0])}%;width:${pos(pr.band68[1]) - pos(pr.band68[0])}%"></i><i class="l50" style="left:${pos(band50(pr.band68)[0])}%;width:${pos(band50(pr.band68)[1]) - pos(band50(pr.band68)[0])}%"></i>
         <span class="le le90" style="left:${clamp(pos(pr.band90[0]), 4, 96)}%">${fmt(pr.band90[0])}</span><span class="le le90" style="left:${clamp(pos(pr.band90[1]), 4, 96)}%">${fmt(pr.band90[1])}</span>
         <span class="le le68" style="left:${clamp(pos(pr.band68[0]), 4, 96)}%">${fmt(pr.band68[0])}</span><span class="le le68" style="left:${clamp(pos(pr.band68[1]), 4, 96)}%">${fmt(pr.band68[1])}</span>` : ''}
         <i class="lspot" style="left:${pos(spot)}%"></i><i class="lexp" style="left:${pos(pr.centre)}%" title="Expected ${fmt(pr.centre)}"></i></span>
-      <span class="lad-val"><b>${fmt(pr.centre)}</b><small>${pr.band68 ? `68% ${fmt(pr.band68[0])}–${fmt(pr.band68[1])}` : 'no range'}</small></span></button>`; }).join('')}
+      <span class="lad-val"><b>${fmt(pr.centre)}</b><small>${pr.band68 ? `50% ${fmt(band50(pr.band68)[0])}–${fmt(band50(pr.band68)[1])}<br>68% ${fmt(pr.band68[0])}–${fmt(pr.band68[1])}` : 'no range'}</small></span></button>`; }).join('')}
     <i class="lad-spotline" style="--p:${pos(spot)}" aria-hidden="true"></i><span class="lad-spotlab" style="--p:${pos(spot)}">Spot ${fmt(spot)}</span></div>
   </section>`;
 }
@@ -1610,7 +1616,7 @@ function panelView(p, now) {
   const stepT = [50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000].find(st => (hi - lo) / st <= 7) || 10000;
   const ticks = []; for (let t = Math.ceil(lo / stepT) * stepT; t <= hi; t += stepT) if (pos(t) > 4 && pos(t) < 96) ticks.push(t);
   const tickHtml = ticks.map(t => `<span class="tick" style="left:${pos(t)}%">${fmt(t)}</span>`).join('');
-  const edgeHtml = pr.band68 ? [[pr.band90[0], 'e90', '90%'], [pr.band68[0], 'e68', '68%'], [pr.band68[1], 'e68', '68%'], [pr.band90[1], 'e90', '90%']]
+  const edgeHtml = pr.band68 ? [[pr.band90[0], 'e90', '90%'], [pr.band68[0], 'e68', '68%'], [pr.band68[1], 'e68', '68%'], [pr.band90[1], 'e90', '90%'], [band50(pr.band68)[0], 'e50', '50%'], [band50(pr.band68)[1], 'e50', '50%']]
     .map(([v, c, l]) => `<span class="edge ${c}" style="left:${clamp(pos(v), 5, 95)}%">${l}<b>${fmt(v)}</b></span>`).join('') : '';
   // history of the expected settlement for this expiry, from every locked call
   const hist = Object.values(S.locks).filter(l => l.key === p.key && l.expiry === p.expiry && isFinite(l.centre)).sort((a, b) => a.madeAt - b.madeAt);
@@ -1623,11 +1629,11 @@ function panelView(p, now) {
       ${tickHtml}
       <div class="pin exp" style="left:${pinPos(pr.centre)}%">Expected <b>${fmt(pr.centre)}</b></div>
       <div class="track"><div class="b90" style="left:${pos(pr.band90[0])}%;width:${pos(pr.band90[1]) - pos(pr.band90[0])}%"></div>
-        <div class="b68" style="left:${pos(pr.band68[0])}%;width:${pos(pr.band68[1]) - pos(pr.band68[0])}%"></div></div>
+        <div class="b68" style="left:${pos(pr.band68[0])}%;width:${pos(pr.band68[1]) - pos(pr.band68[0])}%"></div><div class="b50" style="left:${pos(band50(pr.band68)[0])}%;width:${pos(band50(pr.band68)[1]) - pos(band50(pr.band68)[0])}%"></div></div>
       ${driftHtml}
       ${edgeHtml}
       <div class="pin spot" style="left:${pinPos(p.spot)}%">Spot now <b>${fmt(p.spot)}</b></div></div>
-      <div class="range-lab"><span><b style="color:var(--hero-ink)">68%</b> range ${fmt(pr.band68[0])} – ${fmt(pr.band68[1])} (gold band)</span><span><b style="color:var(--hero-ink)">90%</b> range ${fmt(pr.band90[0])} – ${fmt(pr.band90[1])} (faint band)</span></div>${driftLab}` : '';
+      <div class="range-lab"><span><b style="color:var(--hero-ink)">50%</b> range ${fmt(band50(pr.band68)[0])} – ${fmt(band50(pr.band68)[1])} (bright core)</span><span><b style="color:var(--hero-ink)">68%</b> range ${fmt(pr.band68[0])} – ${fmt(pr.band68[1])} (gold band)</span><span><b style="color:var(--hero-ink)">90%</b> range ${fmt(pr.band90[0])} – ${fmt(pr.band90[1])} (faint band)</span></div>${driftLab}` : '';
   const tdl = (() => { let n = 0; const d = new Date(now.date + 'T00:00:00Z'), e = new Date(p.expiry + 'T00:00:00Z'); while (d < e) { d.setUTCDate(d.getUTCDate() + 1); const w = d.getUTCDay(); if (w > 0 && w < 6) n++; } return n; })();
   const probs = Object.entries(pr.probs).map(([k, v]) => [+k, v]).sort((a, b) => b[0] - a[0]);
   const locks = locksFor(p.underlying || p.key.split('-')[0], p.expiry).reverse();
@@ -1965,7 +1971,7 @@ function trackView() {
     if (!rows.length) { out.push('<div class="card note">Scores start after the first expiry with a locked prediction settles. The analyst settles it at 09:40 the next trading day.</div>' + trackCard(u, tr) + trailCard(u)); continue; }
     const mf = m('errPct'), mm = m('modelErrPct'), mu = m('futErrPct');
     out.push(`<div class="kpis">${kpi('With analyst', mf.toFixed(2) + '%', 'Mean absolute error')}${kpi('Model alone', mm.toFixed(2) + '%', mf <= mm ? 'Analyst helping' : 'Analyst hurting')}${kpi('Futures price', mu.toFixed(2) + '%', mf < mu ? '<span class="up">Beaten</span>' : '<span class="down">Not beaten yet</span>')}
-      ${kpi('68% range held', cov.length ? Math.round(hits / cov.length * 100) + '%' : '—', `${hits} of ${cov.length} · target ~68%`)}${kpi('90% range held', cov90.length ? Math.round(hits90 / cov90.length * 100) + '%' : '—', `${hits90} of ${cov90.length} · target ~90%`)}${kpi('Pin held', Math.round(rows.filter(r => r.pinHeld).length / rows.length * 100) + '%', 'Within a strike of max pain or gamma pin')}${kpi('Expiries', rows.length, '')}</div>`);
+      ${kpi('50% range held', (() => { const c5 = tr.filter(r => r.o && r.st != null && r.l.band68); const h5 = c5.filter(r => inB(band50(r.l.band68), r.st)).length; return c5.length ? Math.round(h5 / c5.length * 100) + '%' : '—'; })(), 'target ~50% · derived from the 68% band')}${kpi('68% range held', cov.length ? Math.round(hits / cov.length * 100) + '%' : '—', `${hits} of ${cov.length} · target ~68%`)}${kpi('90% range held', cov90.length ? Math.round(hits90 / cov90.length * 100) + '%' : '—', `${hits90} of ${cov90.length} · target ~90%`)}${kpi('Pin held', Math.round(rows.filter(r => r.pinHeld).length / rows.length * 100) + '%', 'Within a strike of max pain or gamma pin')}${kpi('Expiries', rows.length, '')}</div>`);
     out.push(trackCard(u, tr) + trailCard(u));
   }
   out.push(`<div class="sec-h"><h2>Signal weights in use</h2><p>Learned from settled expiries, at most 1/11th of the way per expiry. Approved proposals also apply here.</p></div><div class="card"><div class="tw"><table><thead><tr><th>Index · stage</th>${SIGNALS.map(k => `<th class="r">${NAMES[k]}</th>`).join('')}<th>Source</th></tr></thead><tbody>
