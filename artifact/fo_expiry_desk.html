@@ -1444,8 +1444,19 @@ function pnlRows() {
   const known = [...new Set(Object.values(S.panels).map(p => p.expiry).filter(Boolean))];
   return pnlLedger(S.pnlDays, S.pnlImp, known, ist()).filter(e => e.expiry >= FY_START);
 }
+const monKey = d => d.slice(0, 7), wkKey = d => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
+function pnlPer(L, keyFn) {
+  const m = new Map(); for (const e of L) { const k = keyFn(e.expiry), x = m.get(k) || { k, w: 0, m: 0, t: 0, n: 0 }; if (e.weekly) x.w += e.pnl; else x.m += e.pnl; x.t += e.pnl; x.n++; m.set(k, x); }
+  return [...m.values()].sort((a, b) => a.k < b.k ? -1 : 1);
+}
+const perLabel = (k, by) => by === 'month' ? new Date(k + '-01T00:00:00Z').toLocaleDateString('en-IN', { month: 'short', year: 'numeric', timeZone: 'UTC' }) : 'Week of ' + new Date(k + 'T00:00:00Z').toLocaleDateString('en-IN', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+function pnlPerTable(rows, by) {
+  let c = 0; const cls = x => x >= 0 ? 'up' : 'dn';
+  const body = rows.map(r => { c += r.t; return `<tr><td class="nw">${esc(perLabel(r.k, by))}</td><td class="r ${cls(r.w)}">${inr(r.w)}</td><td class="r ${cls(r.m)}">${inr(r.m)}</td><td class="r ${cls(r.t)}"><b>${inr(r.t)}</b></td><td class="r ${cls(c)}">${inr(c)}</td></tr>`; }).reverse();
+  return `<div class="tw"><table><thead><tr><th>${by === 'month' ? 'Month' : 'Week'}</th><th class="r">Weekly expiries</th><th class="r">Monthly expiries</th><th class="r">Total</th><th class="r">Running</th></tr></thead><tbody>${body.join('') || '<tr><td colspan="5" class="mut">Nothing yet.</td></tr>'}</tbody></table></div>`;
+}
 function pnlView() {
-  const L = pnlRows(), dates = Object.keys(S.pnlDays).sort(), done = L.filter(e => e.done);
+  const by = S.pnlBy || 'month', L = pnlRows(), dates = Object.keys(S.pnlDays).sort(), done = L.filter(e => e.done);
   const sum = a => a.reduce((x, e) => x + e.pnl, 0), tot = sum(L), wk = sum(L.filter(e => e.weekly)), mo = sum(L.filter(e => !e.weekly));
   const byExp = new Map(); for (const e of L) { const k = e.expiry + (e.weekly ? 'w' : 'm'); byExp.set(k, (byExp.get(k) || 0) + e.pnl); }
   const vals = [...byExp.values()], cls = x => x >= 0 ? 'up' : 'dn';
@@ -1461,7 +1472,9 @@ function pnlView() {
     ${kpi('Expiries in profit', vals.length ? upN + ' of ' + vals.length : '—', done.length ? 'settled ' + new Set(done.map(e => e.expiry)).size : '')}${kpi('Best', best ? inr(best.pnl) : '—', best ? esc(best.name + ' ' + dlabel(best.expiry)) : '', best ? cls(best.pnl) : '')}${kpi('Worst', worst ? inr(worst.pnl) : '—', worst ? esc(worst.name + ' ' + dlabel(worst.expiry)) : '', worst ? cls(worst.pnl) : '')}</div>
   ${S.pnlStatus ? `<div class="banner" style="margin-top:14px">${esc(S.pnlStatus)}</div>` : ''}
   <div class="grid" style="margin-top:14px">
-    <div class="card s12"><h3>Result by expiry</h3><p class="sub">Bars are each expiry’s result; the line is the running total.</p><div class="chart-box">${L.length ? '<canvas id="pnl-chart"></canvas>' : '<div class="empty">Nothing captured yet. Open this page on trading days, or import a Console P&L file below.</div>'}</div></div>
+    <div class="card s12"><div class="sec-h" style="margin:0 0 8px"><div><h3>Result by ${by}</h3><p class="sub">Bars are each ${by}’s result; the line is the running total. A contract’s result sits in the period of its expiry date, not the day it was traded.</p></div><div class="seg" data-pnlby><button aria-pressed="${by === 'month'}" data-by="month">Month</button><button aria-pressed="${by === 'week'}" data-by="week">Week</button></div></div><div class="chart-box">${L.length ? '<canvas id="pnl-chart"></canvas>' : '<div class="empty">Nothing captured yet. Open this page on trading days, or import a Console P&L file below.</div>'}</div></div>
+    <div class="card s6"><h3>Month by month</h3><p class="sub">From 1 April, split by weekly-expiry and monthly-expiry contracts.</p>${pnlPerTable(pnlPer(L, monKey), 'month')}</div>
+    <div class="card s6"><h3>Week by week</h3><p class="sub">Each Monday-to-Sunday week, by expiry date.</p>${pnlPerTable(pnlPer(L, wkKey), 'week')}</div>
     <div class="card s8"><h3>Expiries</h3><p class="sub">Newest first. “Kite” = summed from Kite’s daily mark-to-market; “Console” = from your Console P&L file; “check” = captured before the close on expiry day.</p><div class="tw"><table><thead><tr><th>Expiry</th><th>Index</th><th>Type</th><th class="r">Legs</th><th class="r">P&amp;L</th><th class="r">Running</th><th>Source</th></tr></thead><tbody>${trs.join('') || '<tr><td colspan="7" class="mut">No expiries yet.</td></tr>'}</tbody></table></div></div>
     <div class="card s4"><h3>By index</h3><div class="tw"><table><thead><tr><th>Index</th><th class="r">Weekly</th><th class="r">Monthly</th><th class="r">Total</th></tr></thead><tbody>${names.map(x => `<tr><td>${esc(x.n)}</td><td class="r ${cls(x.w)}">${inr(x.w)}</td><td class="r ${cls(x.m)}">${inr(x.m)}</td><td class="r ${cls(x.t)}"><b>${inr(x.t)}</b></td></tr>`).join('') || '<tr><td colspan="4" class="mut">—</td></tr>'}</tbody></table></div></div>
     <div class="card s12"><h3>Data and history</h3>
@@ -1473,11 +1486,10 @@ function pnlView() {
 }
 function drawPnl() {
   const cv = document.getElementById('pnl-chart'); if (!cv || typeof Chart === 'undefined') return;
-  const by = new Map(); for (const e of pnlRows()) { const k = e.expiry + (e.weekly ? 'w' : 'm'); by.set(k, (by.get(k) || 0) + e.pnl); }
-  const ks = [...by.keys()].sort(), vals = ks.map(k => by.get(k)); let c = 0; const run = vals.map(v => (c += v));
+  const bk = S.pnlBy || 'month', per = pnlPer(pnlRows(), bk === 'month' ? monKey : wkKey), ks = per.map(r => r.k), vals = per.map(r => r.t); let c = 0; const run = vals.map(v => (c += v));
   const tick = css('--muted'), grid = css('--line');
-  S.charts.pnl = new Chart(cv, { type: 'bar', data: { labels: ks.map(k => dlabel(k.slice(0, 10)) + (k.endsWith('m') ? ' (M)' : '')), datasets: [
-    { type: 'bar', label: 'Expiry result', data: vals, backgroundColor: vals.map(v => v >= 0 ? css('--good') : css('--bad')), order: 2 },
+  S.charts.pnl = new Chart(cv, { type: 'bar', data: { labels: ks.map(k => perLabel(k, bk)), datasets: [
+    { type: 'bar', label: bk === 'month' ? 'Month result' : 'Week result', data: vals, backgroundColor: vals.map(v => v >= 0 ? css('--good') : css('--bad')), order: 2 },
     { type: 'line', label: 'Running total', data: run, borderColor: css('--accent'), backgroundColor: css('--accent'), pointRadius: 2, tension: 0, order: 1 }] },
     options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
       plugins: { legend: { labels: { color: tick, boxWidth: 10, boxHeight: 10 } }, tooltip: { callbacks: { label: x => `${x.dataset.label}: ${inr(x.parsed.y)}` } } },
@@ -1512,7 +1524,7 @@ function render() {
   if (S.tab === 'condor' || S.tab === 'strangle') { v.innerHTML = structView(S.tab); hook(); drawPayoff(S.tab); return; }
   if (S.tab === 'range') { v.innerHTML = rangeTabView(); hook(); return; }
   if (S.tab === 'track') { v.innerHTML = trackView() + paperView(); drawTrack(); drawTrail(); v.querySelectorAll('[data-trail]').forEach(b => b.onclick = () => { const [i, e] = b.dataset.trail.split('|'); (S.trail = S.trail || {})[i] = e; render(); }); return; }
-  if (S.tab === 'pnl') { v.innerHTML = pnlView(); drawPnl(); const fi = $('#pnl-file'); if (fi) fi.onchange = () => importPnl(fi.files && fi.files[0]); return; }
+  if (S.tab === 'pnl') { v.innerHTML = pnlView(); drawPnl(); v.querySelectorAll('[data-pnlby] button').forEach(b => b.onclick = () => { S.pnlBy = b.dataset.by; render(); }); const fi = $('#pnl-file'); if (fi) fi.onchange = () => importPnl(fi.files && fi.files[0]); return; }
   if (S.tab === 'analyst') { v.innerHTML = analystView(); return; }
   if (S.tab === 'pm') { v.innerHTML = pmView(); drawPm(); return; }
   if (S.tab === 'props') { v.innerHTML = propView(); v.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => decide(b.dataset.id, b.dataset.dec)); return; }
