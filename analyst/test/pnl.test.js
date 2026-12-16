@@ -20,6 +20,8 @@ test('Console P&L csv: header found under preamble, only F&O contract rows kept'
   const csv = 'Client ID,AB1234\n\nSymbol,ISIN,Quantity,Buy Value,Sell Value,Realized P&L,Realized P&L Pct.\nNIFTY26D0125800CE,,650,100,300,"1,200.50",5\nINFY,INE009A01021,10,1,2,99,1\nNIFTY26DEC25800PE,,65,10,5,-300,1\n';
   const r = eng.readConsolePnl(eng.parseCsv(csv));
   assert.deepEqual(r.symbols, { NIFTY26D0125800CE: 1201, NIFTY26DEC25800PE: -300 });
+  const r2 = eng.readConsolePnl(eng.parseCsv('P&L Statement for F&O from 2026-04-01 to 2026-12-14\nSymbol,Realized P&L,Unrealized P&L\nNIFTY26D1526000CE,100,50\n'));
+  assert.deepEqual([r2.symbols.NIFTY26D1526000CE, r2.asOf], [150, '2026-12-14']);
 });
 test('ledger sums daily m2m per contract, lets Console override, groups by expiry and flags thin captures', () => {
   const now = eng.ist(Date.UTC(2026, 11, 16, 5, 0)); // 16 Dec 10:30 IST
@@ -30,8 +32,10 @@ test('ledger sums daily m2m per contract, lets Console override, groups by expir
   };
   let l = eng.pnlLedger(days, {}, [], now);
   assert.deepEqual(l.map(e => [e.expiry, e.pnl, e.done, e.open, e.thin]), [['2026-12-15', 2000, true, 0, 1], ['2026-12-22', 400, false, 1, 0]]);
-  l = eng.pnlLedger(days, { NIFTY26D1525800CE: 2500 }, [], now);
+  l = eng.pnlLedger(days, { NIFTY26D1525800CE: 2500 }, [], now, '2026-12-15'); // report covers the whole expiry
   assert.deepEqual([l[0].pnl, l[0].console, l[0].thin], [2500, 1, 0]);
+  l = eng.pnlLedger(days, { NIFTY26D1525800CE: 2500 }, [], now, '2026-12-14'); // report ended the day before expiry: expiry-day m2m is added
+  assert.deepEqual([l[0].pnl, l[0].console], [5500, 0]);
   const m = eng.pnlLedger({ '2026-12-29': { capturedMs: ms('2026-12-29', 9, 55), rows: [{ s: 'BANKNIFTY26DEC60000CE', m: 700, q: 0 }, { s: 'NIFTY26DECFUT', m: -200, q: 0 }] } }, {}, [], eng.ist(Date.UTC(2026, 11, 30)));
   assert.deepEqual(m.map(e => [e.name, e.weekly, e.expiry, e.pnl]), [['BANKNIFTY', false, '2026-12-29', 700], ['NIFTY', false, '2026-12-29', -200]]);
 });

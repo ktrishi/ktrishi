@@ -888,35 +888,43 @@ function parseCsv(text) {
   return rows;
 }
 // Console P&L report (CSV or a sheet turned into rows): find every header row with Symbol + Realized P&L, then read the F&O contract rows under it.
+// Each contract's figure is realised + unrealised as of the report's end date (asOf, read from the preamble when present), so a position still open then is counted at its last close.
 function readConsolePnl(rows) {
-  const out = {}; let col = null, n = 0;
+  const out = {}; let col = null, n = 0, asOf = null;
   const num = v => { const x = parseFloat(String(v == null ? '' : v).replace(/[,₹\s]/g, '')); return Number.isFinite(x) ? x : null; };
+  const pad = x => String(x).padStart(2, '0');
   for (const r of rows) {
     const cells = r.map(c => String(c == null ? '' : c).trim().toLowerCase());
-    const si = cells.indexOf('symbol'), pi = cells.findIndex(c => /^realised p&l$|^realized p&l$|^realised p&l \(|^realized p&l \(/.test(c));
-    if (si >= 0 && pi >= 0) { col = { s: si, p: pi }; continue; }
-    if (!col) continue;
+    const si = cells.indexOf('symbol'), pi = cells.findIndex(c => /^reali[sz]ed p&l$/.test(c)), ui = cells.findIndex(c => /^unreali[sz]ed p&l$/.test(c));
+    if (si >= 0 && pi >= 0) { col = { s: si, p: pi, u: ui }; continue; }
+    if (!col) {
+      const t = cells.join(' '); let m;
+      for (const re = /(\d{4})-(\d{2})-(\d{2})/g; (m = re.exec(t));) { const d = `${m[1]}-${m[2]}-${m[3]}`; if (!asOf || d > asOf) asOf = d; }
+      for (const re = /(\d{2})[-\/](\d{2})[-\/](\d{4})/g; (m = re.exec(t));) { const d = `${m[3]}-${pad(m[2])}-${pad(m[1])}`; if (!asOf || d > asOf) asOf = d; }
+      continue;
+    }
     const sym = String(r[col.s] == null ? '' : r[col.s]).trim().toUpperCase(), v = num(r[col.p]);
-    if (parseFno(sym) && v != null) { out[sym] = Math.round((out[sym] || 0) + v); n++; }
+    if (parseFno(sym) && v != null) { out[sym] = Math.round((out[sym] || 0) + v + (col.u >= 0 ? num(r[col.u]) || 0 : 0)); n++; }
   }
-  return { symbols: out, count: n };
+  return { symbols: out, count: n, asOf };
 }
-// days: {date: {capturedMs, rows:[{s, m, q}]}}; imp: {symbol: pnl}; known: confirmed expiry dates; now: ist(); returns one row per index/expiry.
-function pnlLedger(days, imp, known, now) {
+// days: {date: {capturedMs, rows:[{s, m, q}]}}; imp: {symbol: realised+unrealised as of asOf}; known: confirmed expiry dates; now: ist(); asOf: the import's end date.
+// A contract in the import = import figure + Kite's daily m2m for days after asOf (so expiry day after the report is not lost); otherwise Kite's daily m2m summed over every captured day.
+function pnlLedger(days, imp, known, now, asOf) {
   const syms = {};
   for (const date of Object.keys(days || {}).sort()) {
     const d = days[date];
-    for (const r of d.rows || []) { const x = syms[r.s] = syms[r.s] || { s: r.s, m: 0, q: 0, last: null, capMs: 0 }; x.m += +r.m || 0; x.q = +r.q || 0; x.last = date; x.capMs = d.capturedMs || 0; }
+    for (const r of d.rows || []) { const x = syms[r.s] = syms[r.s] || { s: r.s, m: 0, after: 0, q: 0, capMs: 0 }; x.m += +r.m || 0; if (!asOf || date > asOf) x.after += +r.m || 0; x.q = +r.q || 0; x.capMs = d.capturedMs || 0; }
   }
-  for (const s of Object.keys(imp || {})) syms[s] = Object.assign(syms[s] || { s, m: 0, q: 0, last: null, capMs: 0 }, { imp: imp[s] });
+  for (const s of Object.keys(imp || {})) syms[s] = Object.assign(syms[s] || { s, m: 0, after: 0, q: 0, capMs: 0 }, { imp: imp[s] });
   const g = {};
   for (const x of Object.values(syms)) {
     const f = parseFno(x.s); if (!f) continue;
     const expiry = f.weekly ? f.expiry : monthlyExpiry(f.month, known), key = f.name + '|' + (f.weekly ? expiry : f.month);
     const e = g[key] = g[key] || { name: f.name, expiry, weekly: f.weekly, pnl: 0, legs: 0, open: 0, kite: 0, console: 0, thin: 0 };
-    const done = !isLive(expiry, now);
-    e.legs++; e.pnl += x.imp != null ? x.imp : x.m;
-    if (x.imp != null) e.console++; else { e.kite++; if (!done && x.q) e.open++; if (done && x.capMs < closeMs(expiry) - 5 * 60e3) e.thin++; }
+    const done = !isLive(expiry, now), covered = x.imp != null && asOf && expiry <= asOf;
+    e.legs++; e.pnl += x.imp != null ? x.imp + x.after : x.m;
+    if (covered) e.console++; else { e.kite++; if (!done && x.q) e.open++; if (done && x.capMs < closeMs(expiry) - 5 * 60e3) e.thin++; }
   }
   return Object.values(g).map(e => ({ ...e, pnl: Math.round(e.pnl), done: !isLive(e.expiry, now) })).sort((a, b) => a.expiry < b.expiry ? -1 : a.expiry > b.expiry ? 1 : a.name < b.name ? -1 : 1);
 }
@@ -963,7 +971,7 @@ async function dbSet(path, body) { if (!S.db) return false; try { await S.db.doc
 async function loadStore() {
   for (const d of await dbAll('latest')) { if (d.id.startsWith('index-')) S.indices[d.id.slice(6)] = d; else if (d.id.startsWith('hist-')) S.hist[d.id.slice(5)] = d; else S.panels[d.id] = d; }
   S.trades = await dbAll('trades');
-  for (const d of await dbAll('pnl')) { if (d.id === 'imp') { S.pnlImp = d.r || {}; S.pnlImpMs = d.savedMs || null; } else if (d.id.startsWith('k-')) S.pnlDays[d.date] = d; }
+  for (const d of await dbAll('pnl')) { if (d.id === 'imp') { S.pnlImp = d.r || {}; S.pnlImpMs = d.savedMs || null; S.pnlImpAsOf = d.v === 2 ? d.asOf : null; } else if (d.id.startsWith('k-')) S.pnlDays[d.date] = d; }
   for (const d of await dbAll('diary')) S.diary[d.id] = d;
   S.tradescores = await dbAll('tradescores');
   for (const d of await dbAll('locks')) S.locks[d.id] = d;
@@ -1440,15 +1448,17 @@ async function importPnl(file) {
     } else rows = parseCsv(await file.text());
     const r = readConsolePnl(rows);
     if (!r.count) { st.textContent = 'No F&O contract rows with a Realized P&L column were found in that file. Use Console → Reports → P&L → F&O.'; return; }
-    S.pnlImp = { ...S.pnlImp, ...r.symbols };
-    const ok = await dbSet('pnl/imp', { r: S.pnlImp, savedMs: Date.now() });
+    const typed = ($('#pnl-asof') || {}).value, prev = ist(Date.now() - 864e5).date, asOf = typed || r.asOf || prev;
+    S.pnlImp = r.symbols; S.pnlImpAsOf = asOf; // a Console file covers the whole period, so it replaces the last import
+    const ok = await dbSet('pnl/imp', { r: S.pnlImp, asOf, v: 2, savedMs: Date.now() });
     S.pnlImpMs = Date.now(); render();
-    $('#pnl-msg').textContent = ok ? `Imported ${r.count} contracts.` : 'Read the file but could not save it.';
+    $('#pnl-msg').textContent = ok ? `Imported ${r.count} contracts, up to ${asOf}${typed || r.asOf ? '' : ' (no end date in the file, so yesterday was assumed; type the date and import again if wrong)'}.` : 'Read the file but could not save it.';
   } catch (e) { st.textContent = 'Could not read that file: ' + ((e && e.message) || e); }
 }
 function pnlRows() {
   const known = [...new Set(Object.values(S.panels).map(p => p.expiry).filter(Boolean))];
-  return pnlLedger(S.pnlDays, S.pnlImp, known, ist()).filter(e => e.expiry >= FY_START);
+  const asOf = S.pnlImpAsOf || (S.pnlImpMs ? ist(S.pnlImpMs - 864e5).date : null); // an older import has no end date: assume the day before it was saved
+  return pnlLedger(S.pnlDays, S.pnlImp, known, ist(), asOf).filter(e => e.expiry >= FY_START);
 }
 const monKey = d => d.slice(0, 7), wkKey = d => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return x.toISOString().slice(0, 10); };
 function pnlPer(L, keyFn) {
@@ -1476,7 +1486,7 @@ function pnlView() {
     return `<tr><td class="nw">${esc(dlabel(e.expiry))}</td><td>${esc(e.name)}</td><td>${e.weekly ? 'Weekly' : 'Monthly'}</td><td class="r">${e.legs}</td><td class="r ${cls(e.pnl)}">${inr(e.pnl)}${e.open ? ` <small class="mut">${e.open} open</small>` : ''}</td><td class="r ${cls(cum)}">${inr(cum)}</td><td>${tag}</td></tr>`; }).reverse();
   return `<div class="kpis">${kpi('Net since 1 Apr', inr(tot), `${L.length} expiry rows · gross of charges`, cls(tot))}${kpi('Weeklies', inr(wk), '', cls(wk))}${kpi('Monthlies', inr(mo), '', cls(mo))}
     ${kpi('Expiries in profit', vals.length ? upN + ' of ' + vals.length : '—', done.length ? 'settled ' + new Set(done.map(e => e.expiry)).size : '')}${kpi('Best', best ? inr(best.pnl) : '—', best ? esc(best.name + ' ' + dlabel(best.expiry)) : '', best ? cls(best.pnl) : '')}${kpi('Worst', worst ? inr(worst.pnl) : '—', worst ? esc(worst.name + ' ' + dlabel(worst.expiry)) : '', worst ? cls(worst.pnl) : '')}</div>
-  ${S.pnlStatus ? `<div class="banner" style="margin-top:14px">${esc(S.pnlStatus)}</div>` : ''}
+  ${S.pnlStatus ? `<div class="banner" style="margin-top:14px">${esc(S.pnlStatus)}</div>` : ''}${S.pnlImpMs && !S.pnlImpAsOf ? '<div class="banner" style="margin-top:14px">Your last Console import has no end date and no unrealised P&amp;L, so contracts still open when it was taken (the 15 Dec expiry, for one) are understated. Import the Console F&amp;O P&amp;L file again.</div>' : ''}
   <div class="grid" style="margin-top:14px">
     <div class="card s12"><div class="sec-h" style="margin:0 0 8px"><div><h3>Result by ${by}</h3><p class="sub">Bars are each ${by}’s result; the line is the running total. A contract’s result sits in the period of its expiry date, not the day it was traded.</p></div><div class="seg" data-pnlby><button aria-pressed="${by === 'month'}" data-by="month">Month</button><button aria-pressed="${by === 'week'}" data-by="week">Week</button></div></div><div class="chart-box">${L.length ? '<canvas id="pnl-chart"></canvas>' : '<div class="empty">Nothing captured yet. Open this page on trading days, or import a Console P&L file below.</div>'}</div></div>
     <div class="card s6"><h3>Month by month</h3><p class="sub">From 1 April, split by weekly-expiry and monthly-expiry contracts.</p>${pnlPerTable(pnlPer(L, monKey), 'month')}</div>
@@ -1485,8 +1495,8 @@ function pnlView() {
     <div class="card s4"><h3>By index</h3><div class="tw"><table><thead><tr><th>Index</th><th class="r">Weekly</th><th class="r">Monthly</th><th class="r">Total</th></tr></thead><tbody>${names.map(x => `<tr><td>${esc(x.n)}</td><td class="r ${cls(x.w)}">${inr(x.w)}</td><td class="r ${cls(x.m)}">${inr(x.m)}</td><td class="r ${cls(x.t)}"><b>${inr(x.t)}</b></td></tr>`).join('') || '<tr><td colspan="4" class="mut">—</td></tr>'}</tbody></table></div></div>
     <div class="card s12"><h3>Data and history</h3>
       <p class="note">Kite only reports today and carried positions, not history. This tab saves each day’s mark-to-market per contract while the page is open (09:20 onwards, so open it once after 15:30) and adds them up per expiry. ${dates.length ? `Captured ${dates.length} day${dates.length > 1 ? 's' : ''}, ${esc(dlabel(dates[0]))} to ${esc(dlabel(dates[dates.length - 1]))}.` : 'No days captured yet.'}${gaps.length ? ` No capture on ${gaps.length} weekday${gaps.length > 1 ? 's' : ''} since: ${esc(gaps.slice(-8).map(dlabel).join(', '))}${gaps.length > 8 ? ' …' : ''} (exchange holidays also show here).` : ''}</p>
-      <p class="note"><b>History from 1 April:</b> download Console → Reports → P&amp;L → F&amp;O for 1 Apr 2026 to today (CSV or Excel) and import it. Its contract-wise figures replace Kite’s for those contracts, so gaps and thin days are covered. ${S.pnlImpMs ? `Last import ${esc(dtlabel(S.pnlImpMs))} IST, ${Object.keys(S.pnlImp).length} contracts.` : ''}</p>
-      <p><input id="pnl-file" type="file" accept=".csv,.xlsx,.xls"> <span id="pnl-msg" class="note"></span></p>
+      <p class="note"><b>History from 1 April:</b> download Console → Reports → P&amp;L → F&amp;O for 1 Apr 2026 to today (CSV or Excel) and import it. Its contract-wise figures (realised plus unrealised to the report’s end date) replace Kite’s up to that date, and Kite’s daily marks after it are added on top. Import it again whenever you want a clean reconciliation. ${S.pnlImpMs ? `Last import ${esc(dtlabel(S.pnlImpMs))} IST, ${Object.keys(S.pnlImp).length} contracts.` : ''}</p>
+      <p><label class="note">Report ends on <input id="pnl-asof" type="date"></label> <input id="pnl-file" type="file" accept=".csv,.xlsx,.xls"> <span id="pnl-msg" class="note"></span></p>
       <p class="note">All figures are gross: brokerage, STT, exchange fees and GST are not deducted. Expiry-day marks use the last traded price, which can differ slightly from the exchange settlement price.</p></div>
   </div>`;
 }
