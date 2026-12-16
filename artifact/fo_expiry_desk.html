@@ -1982,7 +1982,7 @@ function trackView() {
     const mf = m('errPct'), mm = m('modelErrPct'), mu = m('futErrPct');
     out.push(`<div class="kpis">${kpi('With analyst', mf.toFixed(2) + '%', 'Mean absolute error')}${kpi('Model alone', mm.toFixed(2) + '%', mf <= mm ? 'Analyst helping' : 'Analyst hurting')}${kpi('Futures price', mu.toFixed(2) + '%', mf < mu ? '<span class="up">Beaten</span>' : '<span class="down">Not beaten yet</span>')}
       ${kpi('50% range held', (() => { const c5 = tr.filter(r => r.o && r.st != null && r.l.band68); const h5 = c5.filter(r => inB(band50(r.l.band68), r.st)).length; return c5.length ? Math.round(h5 / c5.length * 100) + '%' : '—'; })(), 'target ~50% · derived from the 68% band')}${kpi('68% range held', cov.length ? Math.round(hits / cov.length * 100) + '%' : '—', `${hits} of ${cov.length} · target ~68%`)}${kpi('90% range held', cov90.length ? Math.round(hits90 / cov90.length * 100) + '%' : '—', `${hits90} of ${cov90.length} · target ~90%`)}${kpi('Pin held', Math.round(rows.filter(r => r.pinHeld).length / rows.length * 100) + '%', 'Within a strike of max pain or gamma pin')}${kpi('Expiries', rows.length, '')}</div>`);
-    out.push(trackCard(u, tr) + trailCard(u));
+    out.push(trackCard(u, tr) + trailCard(u) + expiryAnalysis(u.name));
   }
   out.push(`<div class="sec-h"><h2>Signal weights in use</h2><p>Learned from settled expiries, at most 1/11th of the way per expiry. Approved proposals also apply here.</p></div><div class="card"><div class="tw"><table><thead><tr><th>Index · stage</th>${SIGNALS.map(k => `<th class="r">${NAMES[k]}</th>`).join('')}<th>Source</th></tr></thead><tbody>
     ${UNDERLYINGS.flatMap(u => Object.keys(PRIOR).map(b => { const w = applyConfig(weightSet(u.name, b), S.config, u.name); return `<tr><td class="nw">${u.label} · ${BUCKET[b]}</td>${SIGNALS.map(k => `<td class="r">${w.weights[k] == null ? '—' : pct(w.weights[k])}</td>`).join('')}<td>${w.source === 'prior' ? 'starting guess' : 'learned'}</td></tr>`; })).join('')}</tbody></table></div></div>`);
@@ -2007,6 +2007,12 @@ function convergence(idx) {
     }
   }
   return B.map((b, i) => ({ d: i, n: b.n, call: b.n ? b.ce / b.n : null, fut: b.nf ? b.fe / b.nf : null, hold: b.n68 ? b.h68 / b.n68 * 100 : null, hold50: b.n50 ? b.h50 / b.n50 * 100 : null }));
+}
+// Post-mortem of every settled expiry, inside the Track record (full charts and reset tables stay on the Post-mortems tab).
+function expiryAnalysis(idx) {
+  const pms = (S.postmortems || []).filter(p => p.idx === idx).sort((a, b) => b.expiry.localeCompare(a.expiry));
+  if (!pms.length) return '<div class="card note" style="margin-top:14px">Expiry analysis appears here once an expiry has settled and the analyst has written its post-mortem.</div>';
+  return `<div class="card" style="margin-top:14px"><h3>Expiry analysis</h3><p class="sub">What happened at each settled expiry, the type of miss and the lesson. Charts and every reset are on the Post-mortems tab.</p><div class="tw"><table><thead><tr><th>Expiry</th><th class="r">Settled</th><th class="r">Last call</th><th class="r">Error</th><th>Result</th><th>What happened and the lesson</th></tr></thead><tbody>${pms.map(p => `<tr><td class="nw">${dlabel(p.expiry)}${p.kind ? ` <small class="mut">${esc(p.kind)}</small>` : ''}</td><td class="r">${fmt(p.settlement)}</td><td class="r">${fmt(p.centre)}</td><td class="r">${p.errPct == null ? '—' : (p.errPct >= 0 ? '+' : '−') + Math.abs(p.errPct).toFixed(2) + '%'}</td><td>${missPill(p.miss)}${p.pinHeld ? ' <span class="pill p-info">Pin held</span>' : ''}</td><td>${esc(p.narrative || '')}<br><b>Lesson.</b> ${esc(p.lesson || '')}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 function trailCard(u) {
   const ex = trailExpiries(u.name); if (!ex.length) return '';
