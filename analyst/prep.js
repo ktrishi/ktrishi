@@ -16,19 +16,18 @@ const { loadEngine } = require('./engine');
 const eng = loadEngine(path.join(__dirname, '..', 'artifact', 'fo_expiry_desk.html'));
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const WEEK_M = '123456789OND';
-const WINDOW = { weekly: 0.05, weekly2: 0.05, weekly3: 0.05, monthly: 0.07, monthly2: 0.07 };
+const WINDOW = { weekly: 0.05, weekly2: 0.05, weekly3: 0.05, monthly: 0.07 };
 const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 const kv = s => Object.fromEntries(String(s || '').split(/[;,]/).filter(x => x.includes('=')).map(x => { const [k, v] = x.split('='); return [k.trim(), v.trim()]; }));
 
 // Contract selection, exactly as the dashboard does it: weekly/weekly2/weekly3 = 1st/2nd/3rd live non-monthly expiry,
 // monthly = the last live expiry in the first live expiry's calendar month.
 function contracts(u, all, now) {
-  const { live, monthly, monthly2, weeklies } = eng.pickContracts(all, now);
+  const { live, monthly, weeklies } = eng.pickContracts(all, now);
   if (!live.length) throw new Error(`no live expiry for ${u.name}`);
   const out = [];
   ['weekly', 'weekly2', 'weekly3'].forEach((k, i) => { if (u.kinds.includes(k) && weeklies[i]) out.push({ kind: k, expiry: weeklies[i] }); });
   if (u.kinds.includes('monthly')) out.push({ kind: 'monthly', expiry: monthly });
-  if (u.kinds.includes('monthly2') && monthly2) out.push({ kind: 'monthly2', expiry: monthly2 });
   return { live, monthly, list: out };
 }
 // Symbol prefix: the last expiry of its calendar month uses NAME+YY+MON; any other weekly uses NAME+YY+M+DD.

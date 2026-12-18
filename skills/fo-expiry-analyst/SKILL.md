@@ -20,7 +20,7 @@ Rishi is a senior private banker. He wants blunt, risk-first analysis: start eve
   - Tests: `node --test analyst/test/*.test.js`.
 - **Scheduled tasks:** "F&O Analyst" at 09:40 IST and "F&O Analyst — afternoon" at 14:45 IST, on weekdays. Rishi created both in claude.ai with the Kite, Firecrawl and cm-market connectors.
 
-**Weeklies exclude the monthly.** `weekly`, `weekly2`, `weekly3` are the first three live Nifty expiries that are not the last of their month (15 Dec: 15 Dec, 22 Dec, 5 Jan; the 29 Dec monthly is its own contract). Use `pickContracts` in the engine, never raw expiry order. **Bank Nifty `monthly2`** (next month's monthly) is added from the 20th of each month; `pickContracts` returns it, and `prep.js` plans it automatically.
+**Weeklies exclude the monthly.** `weekly`, `weekly2`, `weekly3` are the first three live Nifty expiries that are not the last of their month (15 Dec: 15 Dec, 22 Dec, 5 Jan; the 29 Dec monthly is its own contract). Use `pickContracts` in the engine, never raw expiry order.
 
 ## Database collections
 | Collection | Holds | Written by |

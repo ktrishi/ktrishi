@@ -45,12 +45,3 @@ test('band50 is the 68% band scaled by 0.6745 around its centre', () => {
   assert.ok(Math.abs(b[0] - (25000 - 100 * 0.6745)) < 1e-9 && Math.abs(b[1] - (25000 + 100 * 0.6745)) < 1e-9);
   assert.equal(eng.band50(null), null);
 });
-
-test('monthly2 (next month) appears from the 20th only, and only while the nearest month is the current one', () => {
-  const E = eng, all = ['2026-12-29', '2027-01-27', '2027-02-24'];
-  const at = d => E.pickContracts(all, E.ist(Date.parse(d + 'T05:00:00Z'))).monthly2;
-  assert.equal(at('2026-12-19'), null);
-  assert.equal(at('2026-12-20'), '2027-01-27');
-  assert.equal(at('2026-12-30'), null); // Dec has expired, so Jan is the monthly and Feb is not due until the 20th
-  assert.equal(at('2027-01-21'), '2027-02-24');
-});
