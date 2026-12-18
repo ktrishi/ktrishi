@@ -45,3 +45,12 @@ test('band50 is the 68% band scaled by 0.6745 around its centre', () => {
   assert.ok(Math.abs(b[0] - (25000 - 100 * 0.6745)) < 1e-9 && Math.abs(b[1] - (25000 + 100 * 0.6745)) < 1e-9);
   assert.equal(eng.band50(null), null);
 });
+
+test('monthly2 (next month) appears in the last 7 days before the current monthly', () => {
+  const all = ['2026-12-29', '2027-01-27', '2027-02-24'], at = d => eng.pickContracts(all, eng.ist(Date.parse(d + 'T05:00:00Z'))).monthly2;
+  assert.equal(at('2026-12-21'), null);
+  assert.equal(at('2026-12-22'), '2027-01-27');
+  assert.equal(at('2026-12-29'), '2027-01-27'); // expiry day itself
+  assert.equal(at('2026-12-30'), null); // Jan is now the monthly; Feb is 28 days out
+  assert.equal(at('2027-01-20'), '2027-02-24');
+});

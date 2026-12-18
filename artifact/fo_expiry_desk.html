@@ -217,7 +217,7 @@ footer { color: var(--muted); font-size: 12px; padding-block: 18px; }
 <header class="mast">
   <div class="wrap">
     <div class="mast-top">
-      <div class="brand"><h1>F&amp;O Expiry Desk</h1><span id="asof">Nifty: 3 weeklies (excl. monthly) + monthly · Bank Nifty: monthly</span></div>
+      <div class="brand"><h1>F&amp;O Expiry Desk</h1><span id="asof">Nifty: 3 weeklies (excl. monthly) + monthly · Bank Nifty: monthly · next-month monthlies in the last week</span></div>
       <div class="ticker" id="ticker" aria-label="Index levels"></div>
       <div class="sp"></div>
       <span class="chip" id="status">Connecting to Kite…</span>
@@ -238,8 +238,8 @@ footer { color: var(--muted); font-size: 12px; padding-block: 18px; }
 <script>
 /*ENGINE-START*/
 const UNDERLYINGS = [
-  { name: 'NIFTY', label: 'Nifty', spot: 'NSE:NIFTY 50', token: 256265, step: 50, kinds: ['weekly', 'weekly2', 'weekly3', 'monthly'], thr: 0.003, lot: 65 },
-  { name: 'BANKNIFTY', label: 'Bank Nifty', spot: 'NSE:NIFTY BANK', token: 260105, step: 100, kinds: ['monthly'], thr: 0.004, lot: 30 },
+  { name: 'NIFTY', label: 'Nifty', spot: 'NSE:NIFTY 50', token: 256265, step: 50, kinds: ['weekly', 'weekly2', 'weekly3', 'monthly', 'monthly2'], thr: 0.003, lot: 65 },
+  { name: 'BANKNIFTY', label: 'Bank Nifty', spot: 'NSE:NIFTY BANK', token: 260105, step: 100, kinds: ['monthly', 'monthly2'], thr: 0.004, lot: 30 },
 ];
 const VIX = 'NSE:INDIA VIX';
 const SLOTS = ['09:45', '12:30', '15:05'];
@@ -268,7 +268,10 @@ function pickContracts(all, now) {
   if (!liveNow.length) return { live: [], monthly: null, weeklies: [] };
   const monthEnds = new Set(live.filter((e, i) => i === live.length - 1 || live[i + 1].slice(0, 7) !== e.slice(0, 7)));
   const monthly = liveNow.filter(e => e.slice(0, 7) === liveNow[0].slice(0, 7)).pop();
-  return { live: liveNow, monthly, weeklies: liveNow.filter(e => !monthEnds.has(e)) };
+  // monthly2: the next month's monthly, shown once the current monthly is 7 days or less away (about five trading days)
+  const nm = liveNow.find(e => e.slice(0, 7) > monthly.slice(0, 7));
+  const monthly2 = nm && (Date.parse(monthly) - Date.parse(now.date)) / 864e5 <= 7 ? liveNow.filter(e => e.slice(0, 7) === nm.slice(0, 7)).pop() : null;
+  return { live: liveNow, monthly, monthly2, weeklies: liveNow.filter(e => !monthEnds.has(e)) };
 }
 function dteBucket(today, expiry) {
   let n = 0; const d = new Date(today + 'T00:00:00Z'); const end = new Date(expiry + 'T00:00:00Z');
@@ -1032,7 +1035,7 @@ async function refreshUnderlying(u, now) {
   const futExp = mch.future.expiry_date || monthly, futId = mch.future.id;
   (S.futSym = S.futSym || {})[u.name] = futId; // the 1-minute spot call also quotes the futures for the Intraday tab
   // weekly/weekly2/weekly3 = the first three non-monthly expiries; monthly carries the future
-  const exps = {}; ['weekly', 'weekly2', 'weekly3'].forEach((k, i) => { if (u.kinds.includes(k) && pick.weeklies[i]) exps[k] = pick.weeklies[i]; }); if (u.kinds.includes('monthly')) exps.monthly = monthly;
+  const exps = {}; ['weekly', 'weekly2', 'weekly3'].forEach((k, i) => { if (u.kinds.includes(k) && pick.weeklies[i]) exps[k] = pick.weeklies[i]; }); if (u.kinds.includes('monthly')) exps.monthly = monthly; if (u.kinds.includes('monthly2') && pick.monthly2) exps.monthly2 = pick.monthly2;
   const head = await kite({ mode: 'quote', instruments: [u.spot, VIX, futId] });
   if (!head[u.spot] || !head[futId]) throw { code: 'no_quote', message: 'Kite returned no quote for ' + u.label + ' spot or futures' };
   const spot = parseQuote(head[u.spot]).ltp, fut = parseQuote(head[futId]).ltp, vix = head[VIX] ? parseQuote(head[VIX]).ltp : null;
@@ -1059,6 +1062,7 @@ async function refreshUnderlying(u, now) {
   }
   for (const kind of u.kinds) {
     const exp = exps[kind], snap = chains[exp], key = `${u.name}-${kind}`;
+    if (!exp) { delete S.panels[key]; continue; } // monthly2 exists only in the last week before the monthly; drop last month's leftover panel
     const prevPanel = S.panels[key];
     const oiPrev = prevPanel && prevPanel.expiry === exp && prevPanel.oiClose && prevPanel.oiCloseDate < now.date ? prevPanel.oiClose
       : prevPanel && prevPanel.expiry === exp ? prevPanel.oiPrevClose || null : null;
@@ -1411,7 +1415,7 @@ function drawIntraday() {
 }
 
 // ---------- rendering
-const KIND = { weekly: 'current weekly', weekly2: 'next weekly', weekly3: 'third weekly', monthly: 'monthly' };
+const KIND = { weekly: 'current weekly', weekly2: 'next weekly', weekly3: 'third weekly', monthly: 'monthly', monthly2: 'next monthly' };
 const BUCKET = { gt5: '6+ trading days', '2to5': '2–5 trading days', le1: 'expiry day / 1 day' };
 const NAMES = { forward: 'Futures-implied', max_pain: 'Max pain', wall_centre: 'OI walls', gamma_pin: 'Gamma pin', pcr: 'PCR tilt', momentum: 'Momentum', pivot: 'Pivot' };
 const pct = x => x == null ? '—' : Math.round(x * 100) + '%';
@@ -1527,7 +1531,7 @@ function render() {
   if (S.err) setStatus(S.err.code === 'server_not_connected' || S.err.code === 'needs_reauth' ? 'Kite login needed' : S.err.code && ERR_COPY[S.err.code] ? 'Kite permission needed' : 'Problem loading ' + (S.err.where || 'data'), 'alert');
   else if (S.dataMs) setStatus((market ? 'Kite ✔ live · ' : 'Market closed · ') + 'data ' + tlabel(S.dataMs) + ' IST', market ? 'live' : '');
   renderTicker();
-  $('#asof').textContent = S.dataMs ? 'Updated ' + dtlabel(S.dataMs) + ' IST · refreshes every 5 min while open in market hours' : 'Nifty: 3 weeklies (excl. monthly) + monthly · Bank Nifty: monthly';
+  $('#asof').textContent = S.dataMs ? 'Updated ' + dtlabel(S.dataMs) + ' IST · refreshes every 5 min while open in market hours' : 'Nifty: 3 weeklies (excl. monthly) + monthly · Bank Nifty: monthly · next-month monthlies in the last week';
   $('#banner').innerHTML = (S.err ? `<div class="banner bad">${esc(errText(S.err))}${Object.keys(S.panels).length ? ' Showing the last saved data below.' : ''}</div>` : '')
     + (S.flipBanner && Date.now() - S.flipBanner.ms < 30 * 60e3 ? `<div class="banner ${S.flipBanner.to === 'Down' ? 'bad' : 'info'}">⚠ ${esc(S.flipBanner.label)} trend change at ${tlabel(S.flipBanner.ms)}: ${esc(S.flipBanner.from)} → <b>${esc(S.flipBanner.to)}</b>. ${esc((S.flipBanner.reasons || []).slice(0, 2).join('; '))}. <button class="linkbtn" data-goto="intra">Intraday tab →</button></div>` : '')
     + (S.sigBanner && Date.now() - S.sigBanner.ms < 30 * 60e3 ? `<div class="banner">Opportunity line (unproven): ${esc(S.sigBanner.label)} ${esc(S.sigBanner.side)} at ${fmt(S.sigBanner.entry)}, invalid at ${fmt(S.sigBanner.stop)}, target ${fmt(S.sigBanner.target)}. <button class="linkbtn" data-goto="intra">Intraday tab →</button></div>` : '');

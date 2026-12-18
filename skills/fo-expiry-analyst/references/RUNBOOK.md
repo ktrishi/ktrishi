@@ -84,7 +84,7 @@ node R/analyst/prep.js plan --latest W/dump/analyst/latest.json --spot 'NIFTY=<s
 2. Rerun plan with `--expiries 'NIFTY=<all expiries comma-separated>;BANKNIFTY=<…>'`.
 
 ## 3. Fetch (one message, all calls in parallel)
-- **Quote call 1 and quote call 2:** `mode: "quote"`, with exactly the instruments plan printed.
+- **Quote call 1, quote call 2 and, only when plan prints it (last week before the monthly), quote call 3:** `mode: "quote"`, with exactly the instruments plan printed.
   - Each strike range expands to `<prefix><strike>CE` and `<prefix><strike>PE` for every strike from the low to the high, in the given step.
   - Both results are saved to files. Note the two file paths and do not read them.
 - *(Morning, or whenever CACHE says stale)* Kite `market` with `mode: "historical"` and `interval: "day"`, for both instrument tokens, from `CANDLES_FROM` to today. The tokens are 256265 for NIFTY 50 and 260105 for NIFTY BANK.
@@ -140,7 +140,7 @@ node R/analyst/prep.js plan --latest W/dump/analyst/latest.json --spot 'NIFTY=<s
 - **High:** can move the index more than 1% before expiry. Examples: RBI policy, FOMC, US CPI, the Union Budget, elections, a large bank's results (for Bank Nifty).
 - **Remove** events that have already passed.
 
-**Overlays:** one per key: `NIFTY-weekly`, `NIFTY-weekly2`, `NIFTY-weekly3`, `NIFTY-monthly` and `BANKNIFTY-monthly`.
+**Overlays:** one per key: `NIFTY-weekly`, `NIFTY-weekly2`, `NIFTY-weekly3`, `NIFTY-monthly`, `BANKNIFTY-monthly` and, in the last week before the monthly, `NIFTY-monthly2` and `BANKNIFTY-monthly2` (the next month's expiry).
 - Each key counts only events on or before its own expiry.
 - **`bandMult`:**
   - 1.0 with no events.

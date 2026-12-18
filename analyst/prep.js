@@ -16,18 +16,19 @@ const { loadEngine } = require('./engine');
 const eng = loadEngine(path.join(__dirname, '..', 'artifact', 'fo_expiry_desk.html'));
 const MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
 const WEEK_M = '123456789OND';
-const WINDOW = { weekly: 0.05, weekly2: 0.05, weekly3: 0.05, monthly: 0.07 };
+const WINDOW = { weekly: 0.05, weekly2: 0.05, weekly3: 0.05, monthly: 0.07, monthly2: 0.07 };
 const readJson = p => JSON.parse(fs.readFileSync(p, 'utf8'));
 const kv = s => Object.fromEntries(String(s || '').split(/[;,]/).filter(x => x.includes('=')).map(x => { const [k, v] = x.split('='); return [k.trim(), v.trim()]; }));
 
 // Contract selection, exactly as the dashboard does it: weekly/weekly2/weekly3 = 1st/2nd/3rd live non-monthly expiry,
 // monthly = the last live expiry in the first live expiry's calendar month.
 function contracts(u, all, now) {
-  const { live, monthly, weeklies } = eng.pickContracts(all, now);
+  const { live, monthly, monthly2, weeklies } = eng.pickContracts(all, now);
   if (!live.length) throw new Error(`no live expiry for ${u.name}`);
   const out = [];
   ['weekly', 'weekly2', 'weekly3'].forEach((k, i) => { if (u.kinds.includes(k) && weeklies[i]) out.push({ kind: k, expiry: weeklies[i] }); });
   if (u.kinds.includes('monthly')) out.push({ kind: 'monthly', expiry: monthly });
+  if (u.kinds.includes('monthly2') && monthly2) out.push({ kind: 'monthly2', expiry: monthly2 });
   return { live, monthly, list: out };
 }
 // Symbol prefix: the last expiry of its calendar month uses NAME+YY+MON; any other weekly uses NAME+YY+M+DD.
@@ -63,8 +64,8 @@ function planCmd(o) {
     for (const g of byExp.values()) {
       g.lo = Math.ceil(s * (1 - g.window) / u.step) * u.step; g.hi = Math.floor(s * (1 + g.window) / u.step) * u.step;
       g.instruments = 2 * ((g.hi - g.lo) / u.step + 1);
-      // the Nifty weeklies go in quote call 1; Nifty monthly and Bank Nifty in call 2 (each well under 500)
-      g.call = u.name === 'NIFTY' && !g.kinds.includes('monthly') ? 1 : 2;
+      // Nifty weeklies in quote call 1; the two current monthlies in call 2; next-month contracts (last week before the monthly) in call 3, to stay under 500
+      g.call = g.kinds.includes('monthly2') ? 3 : u.name === 'NIFTY' && !g.kinds.includes('monthly') ? 1 : 2;
       idx.contracts.push(g);
     }
     plan.indices[u.name] = idx;
@@ -74,8 +75,9 @@ function planCmd(o) {
     process.exit(5);
   }
   const extras = [...Object.values(plan.indices).map(i => i.future), ...eng.UNDERLYINGS.map(u => u.spot), 'NSE:INDIA VIX'];
-  for (const call of [1, 2]) {
+  for (const call of [1, 2, 3]) {
     const lines = []; let n = call === 2 ? extras.length : 0;
+    if (call === 3 && !Object.values(plan.indices).some(i => i.contracts.some(g => g.call === 3))) continue;
     for (const [name, idx] of Object.entries(plan.indices)) for (const g of idx.contracts.filter(g => g.call === call)) {
       lines.push(`  ${g.prefix}<strike>CE and ${g.prefix}<strike>PE for strikes ${g.lo} to ${g.hi} step ${idx.step} (${g.instruments}) - ${name} ${g.kinds.join('+')} ${g.expiry}`);
       n += g.instruments;

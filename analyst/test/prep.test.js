@@ -123,3 +123,14 @@ test('lock records spots and VIX in analyst/latest for the quiet check', () => {
   const latest = JSON.parse(fs.readFileSync(e.file_path, 'utf8'));
   assert.deepEqual(latest.spots, { NIFTY: 25180 }); assert.equal(latest.vix, 16.2);
 });
+
+test('in the last week before the monthly both indices plan a next-month contract in a third quote call, under 500 per call', () => {
+  const d = tmp(), out = path.join(d, 'plan.json');
+  const txt = run([PREP, 'plan', '--expiries', EXP, '--spot', 'NIFTY=26150,BANKNIFTY=59300', '--now', String(Date.UTC(2026, 11, 22, 4, 12)), '--out', out]);
+  const p = JSON.parse(fs.readFileSync(out, 'utf8'));
+  for (const name of ['NIFTY', 'BANKNIFTY']) {
+    const m2 = p.indices[name].contracts.find(g => g.kinds.includes('monthly2'));
+    assert.deepEqual([m2.expiry, m2.call, m2.prefix], ['2027-01-26', 3, `NFO:${name}27JAN`]);
+  }
+  assert.match(txt, /QUOTE CALL 3: mode "quote", \d+ instruments/);
+});
