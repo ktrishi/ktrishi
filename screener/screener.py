@@ -17,6 +17,7 @@ UNIVERSE_URL = "https://nsearchives.nseindia.com/content/indices/ind_nifty500lis
 BHAV_URL = "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_{d}.csv"
 MIN_TURNOVER_CR = 10  # median daily traded value; below this, slippage eats the edge
 SCREENER_URL = "https://www.screener.in/company/{s}/consolidated/"
+STANDALONE_URL = "https://www.screener.in/company/{s}/"  # D/E from here: consolidated adds captive NBFC books (L&T, M&M)
 QUALITY_MIN = {"roce": 12, "roe_3y": 12, "sales_g3": 8, "profit_g3": 8}  # % floors
 MAX_DE, MAX_PROMOTER_CUT = 1.0, 5.0  # debt/equity cap; promoter stake fall over 4 quarters, pp
 FIN_INDUSTRY = "Financial Services"  # ROCE and D/E are meaningless for lenders
@@ -126,7 +127,8 @@ def _row(html, label):
     return [_num(v) for v in re.findall(r"<td[^>]*>\s*([^<]*?)\s*</td>", m.group(1))] if m else []
 
 
-def parse_screener(html):
+def parse_screener(html, standalone_html=None):
+    """Consolidated figures; D/E from the standalone balance sheet when given, else consolidated."""
     f = {}
     top = html[html.find('id="top-ratios"'):]
     top = top[:top.find("</ul>")]
@@ -140,6 +142,9 @@ def parse_screener(html):
         f[key] = _num(m.group(1)) if m else np.nan
     debt, eq, res = _row(html, "Borrowings"), _row(html, "Equity Capital"), _row(html, "Reserves")
     f["de"] = round(debt[-1] / (eq[-1] + res[-1]), 2) if debt and eq and res and eq[-1] + res[-1] > 0 else np.nan
+    if standalone_html:
+        sde = parse_screener(standalone_html)["de"]
+        f["de"] = sde if sde == sde else f["de"]  # NaN-safe fallback
     prom = _row(html[html.find('id="shareholding"'):], "Promoters")
     has = bool(prom) and prom[-1] > 0  # 0% = promoter declassified (e.g. HDFC Bank), not a sell-off
     f["promoter"] = prom[-1] if has else np.nan
@@ -154,8 +159,8 @@ def load_fundamentals(symbols, cache="fundamentals.csv", max_age_days=7):
     rows = []
     for s in [s for s in symbols if s not in fresh.index]:
         try:
-            req = urllib.request.Request(SCREENER_URL.format(s=s), headers=NSE_HEADERS)
-            rows.append({"symbol": s, **parse_screener(urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "ignore"))})
+            get = lambda u: urllib.request.urlopen(urllib.request.Request(u.format(s=s), headers=NSE_HEADERS), timeout=20).read().decode("utf-8", "ignore")
+            rows.append({"symbol": s, **parse_screener(get(SCREENER_URL), get(STANDALONE_URL))})
         except Exception as e:
             print(f"fundamentals {s}: {e}", file=sys.stderr)
         time.sleep(1)  # be polite; Screener rate-limits bursts

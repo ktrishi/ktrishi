@@ -7,7 +7,7 @@ relative strength vs Nifty (weighted 3/6/9/12m), volume expansion, volatility co
 delivery % (NSE bhavcopy), liquidity gate (median turnover >= Rs 10 cr).
 
 **Fundamentals gate** (Screener.in company page, cached in `fundamentals.csv`, refreshed weekly):
-ROCE >= 12%, 3y ROE >= 12%, 3y sales and profit CAGR >= 8%, debt/equity <= 1, promoter stake not cut > 5pp in 4 quarters.
+ROCE >= 12%, 3y ROE >= 12%, 3y sales and profit CAGR >= 8%, standalone debt/equity <= 1 (consolidated would count captive lending arms such as L&T Finance), promoter stake not cut > 5pp in 4 quarters.
 Lenders (Nifty 500 industry "Financial Services") skip the ROCE and D/E checks. Missing data passes and shows as blank:
 check it by hand. Higher ROCE adds up to 10 points to the score. Turn off with `--no-fundamentals`.
 

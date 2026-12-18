@@ -67,6 +67,10 @@ def test_quality_gate():
     assert quality_fails({"roce": 7, "de": 6, "roe_3y": 15, "sales_g3": 10, "profit_g3": 10}, "Financial Services") == []
     assert quality_fails({"roce": 7, "de": 6}) == ["roce", "de"]  # missing data is not a fail
     assert quality_fails({}) == []
+    standalone = SCREENER_HTML.replace("> 600 <", "> 3,000 <")  # standalone borrowings 3000 -> D/E 1.5
+    assert parse_screener(SCREENER_HTML, standalone)["de"] == 1.5
+    assert quality_fails(parse_screener(SCREENER_HTML, standalone)) == ["de", "promoter_cut"]
+    assert parse_screener(SCREENER_HTML, "<html></html>")["de"] == 0.3  # no standalone data -> consolidated
     declassified = SCREENER_HTML.replace("53.50%", "0.00%")
     assert quality_fails(parse_screener(declassified)) == []  # promoter stake -> 0 is declassification, not selling
 
