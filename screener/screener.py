@@ -1,13 +1,14 @@
 """Stock selection + entry-point screener for NSE equities.
 
-Data:  daily OHLCV from Kite Connect (historical API add-on needed), or CSVs for offline use.
-       Universe (Nifty 500 list) and delivery % from NSE public archives.
+Data:  daily OHLCV from Kite Connect (historical API add-on needed), or CSVs (seeded from the NSE MCP via --ingest).
+       Universe (Nifty 500 list) and delivery % from NSE public archives. Fundamentals from Screener.in pages.
 Usage: python screener.py --source kite --top 25
+       python screener.py --ingest mcp_dump/*.json --csv-dir data/   (saved nse-bhavcopy MCP responses -> CSVs)
        python screener.py --source csv --csv-dir data/   (files: SYMBOL.csv with date,open,high,low,close,volume; NIFTY.csv as benchmark)
 Env:   KITE_API_KEY, KITE_ACCESS_TOKEN (never commit them).
 Not investment advice: a ranked shortlist with levels, for a human to review.
 """
-import argparse, datetime as dt, io, os, sys, time, urllib.request
+import argparse, datetime as dt, io, json, os, re, sys, time, urllib.request
 import numpy as np
 import pandas as pd
 
@@ -15,6 +16,10 @@ NSE_HEADERS = {"User-Agent": "Mozilla/5.0", "Accept": "*/*"}
 UNIVERSE_URL = "https://nsearchives.nseindia.com/content/indices/ind_nifty500list.csv"
 BHAV_URL = "https://nsearchives.nseindia.com/products/content/sec_bhavdata_full_{d}.csv"
 MIN_TURNOVER_CR = 10  # median daily traded value; below this, slippage eats the edge
+SCREENER_URL = "https://www.screener.in/company/{s}/consolidated/"
+QUALITY_MIN = {"roce": 12, "roe_3y": 12, "sales_g3": 8, "profit_g3": 8}  # % floors
+MAX_DE, MAX_PROMOTER_CUT = 1.0, 5.0  # debt/equity cap; promoter stake fall over 4 quarters, pp
+FIN_INDUSTRY = "Financial Services"  # ROCE and D/E are meaningless for lenders
 
 
 # ---------- data ----------
@@ -64,8 +69,113 @@ def kite_loader():
 def csv_loader(folder):
     def load(sym):
         p = os.path.join(folder, f"{sym}.csv")
-        return pd.read_csv(p, parse_dates=["date"]).set_index("date") if os.path.exists(p) else None
+        if not os.path.exists(p):
+            return None
+        df = pd.read_csv(p, parse_dates=["date"]).set_index("date")
+        ca = os.path.join(folder, f"{sym}.ca.json")
+        return adjust(df, json.load(open(ca))["actions"]) if os.path.exists(ca) else df
     return load
+
+
+def adjust(df, actions):
+    """Back-adjust unadjusted bhavcopy prices for splits/bonuses (NSE MCP get_corporate_actions format)."""
+    df = df.copy()
+    for a in actions:
+        f = a.get("adjustmentFactor")
+        if a.get("actionType") in ("SPLIT", "BONUS") and f:
+            before = df.index < pd.Timestamp(a["exDate"])
+            df.loc[before, ["open", "high", "low", "close"]] *= f
+            df.loc[before, "volume"] /= f
+    return df
+
+
+def ingest_mcp(files, folder):
+    """Merge saved nse-bhavcopy MCP responses (get_stock_history, get_bulk_quote, get_index_history,
+    get_corporate_actions) into folder/SYMBOL.csv. Nifty 50 index history is stored as NIFTY."""
+    os.makedirs(folder, exist_ok=True)
+    rows = []
+    for f in files:
+        d = json.load(open(f))
+        if "actions" in d:
+            json.dump(d, open(os.path.join(folder, f"{d['symbol']}.ca.json"), "w"))
+            continue
+        for r in d.get("data") or d.get("quotes") or []:
+            sym = "NIFTY" if d.get("index", "").upper() == "NIFTY 50" else r.get("symbol")
+            if sym and r.get("close"):
+                rows.append({"symbol": sym, **{k: r.get(k, 0) for k in ("date", "open", "high", "low", "close", "volume")}})
+    for sym, g in pd.DataFrame(rows).groupby("symbol"):
+        p = os.path.join(folder, f"{sym}.csv")
+        g = g.drop(columns="symbol")
+        if os.path.exists(p):
+            g = pd.concat([pd.read_csv(p), g])
+        g.drop_duplicates("date", keep="last").sort_values("date").to_csv(p, index=False)
+    return len(rows)
+
+
+# ---------- fundamentals ----------
+def _num(x):
+    try:
+        return float(x.replace(",", "").replace("%", "").strip())
+    except (ValueError, AttributeError):
+        return np.nan
+
+
+def _row(html, label):
+    """Numeric cells of the first table row whose label cell starts with `label`."""
+    m = re.search(r'<td class="text">\s*(?:<button[^>]*>\s*)?' + re.escape(label) + r'(?:&nbsp;|\s*<).*?</td>(.*?)</tr>', html, re.S)
+    return [_num(v) for v in re.findall(r"<td[^>]*>\s*([^<]*?)\s*</td>", m.group(1))] if m else []
+
+
+def parse_screener(html):
+    f = {}
+    top = html[html.find('id="top-ratios"'):]
+    top = top[:top.find("</ul>")]
+    names = {"Market Cap": "mcap_cr", "Stock P/E": "pe", "ROCE": "roce", "ROE": "roe"}
+    for li in top.split("<li")[1:]:
+        m = re.search(r'<span class="name">\s*(.*?)\s*</span>.*?<span class="number">([^<]*)</span>', li, re.S)
+        if m and m.group(1) in names:
+            f[names[m.group(1)]] = _num(m.group(2))
+    for title, key in (("Compounded Sales Growth", "sales_g3"), ("Compounded Profit Growth", "profit_g3"), ("Return on Equity", "roe_3y")):
+        m = re.search(re.escape(title) + r"</th>.*?3 Years:</td>\s*<td>([^<]*)</td>", html, re.S)
+        f[key] = _num(m.group(1)) if m else np.nan
+    debt, eq, res = _row(html, "Borrowings"), _row(html, "Equity Capital"), _row(html, "Reserves")
+    f["de"] = round(debt[-1] / (eq[-1] + res[-1]), 2) if debt and eq and res and eq[-1] + res[-1] > 0 else np.nan
+    prom = _row(html[html.find('id="shareholding"'):], "Promoters")
+    f["promoter"] = prom[-1] if prom else np.nan
+    f["promoter_chg_1y"] = round(prom[-1] - prom[-5], 2) if len(prom) >= 5 else np.nan
+    return f
+
+
+def load_fundamentals(symbols, cache="fundamentals.csv", max_age_days=7):
+    """Screener.in fundamentals per symbol, cached; they change quarterly so a weekly refresh is plenty."""
+    old = pd.read_csv(cache, index_col="symbol") if os.path.exists(cache) else pd.DataFrame()
+    fresh = old[pd.to_datetime(old["asof"]) > pd.Timestamp.now() - pd.Timedelta(days=max_age_days)] if len(old) else old
+    rows = []
+    for s in [s for s in symbols if s not in fresh.index]:
+        try:
+            req = urllib.request.Request(SCREENER_URL.format(s=s), headers=NSE_HEADERS)
+            rows.append({"symbol": s, **parse_screener(urllib.request.urlopen(req, timeout=20).read().decode("utf-8", "ignore"))})
+        except Exception as e:
+            print(f"fundamentals {s}: {e}", file=sys.stderr)
+        time.sleep(1)  # be polite; Screener rate-limits bursts
+    new = pd.DataFrame(rows).set_index("symbol") if rows else pd.DataFrame()
+    if len(new):
+        new["asof"] = dt.date.today().isoformat()
+    out = pd.concat([old.drop(new.index, errors="ignore"), new])
+    if len(out):
+        out.to_csv(cache, index_label="symbol")
+    return out
+
+
+def quality_fails(f, industry=""):
+    """List of failed quality checks. Missing data is not a fail (shown as NaN, judge by hand)."""
+    fin = industry == FIN_INDUSTRY
+    fails = [k for k, lo in QUALITY_MIN.items() if not (fin and k == "roce") and f.get(k, np.nan) < lo]
+    if not fin and f.get("de", np.nan) > MAX_DE:
+        fails.append("de")
+    if f.get("promoter_chg_1y", np.nan) < -MAX_PROMOTER_CUT:
+        fails.append("promoter_cut")
+    return fails
 
 
 # ---------- indicators ----------
@@ -163,7 +273,7 @@ def analyse(df, bench):
     }
 
 
-def run(symbols, load, delivery=None):
+def run(symbols, load, delivery=None, fund=None, industry=None):
     bench = load("NIFTY")
     if bench is None:
         sys.exit("No benchmark data (NIFTY).")
@@ -184,6 +294,11 @@ def run(symbols, load, delivery=None):
     if delivery is not None and not delivery.empty:
         res["deliv_pct"] = res["symbol"].map(delivery)
         res["score"] += (res["deliv_pct"].fillna(40).clip(30, 70) - 40) / 3  # institutional-accumulation tilt
+    if fund is not None and len(fund):
+        res = res.join(fund.drop(columns="asof", errors="ignore"), on="symbol")
+        res["fund_fails"] = [",".join(quality_fails(r, (industry or {}).get(r["symbol"], ""))) for r in res.to_dict("records")]
+        res = res[res["fund_fails"] == ""]  # hard gate: technicals only on quality businesses
+        res["score"] += np.clip(res["roce"].fillna(res["roe"]).fillna(12) - 12, 0, 20) / 2  # up to +10 for high returns on capital
     res["rs_rank"] = res["rs_vs_nifty"].rank(pct=True).mul(100).round()
     return res.sort_values("score", ascending=False).set_index("symbol")
 
@@ -197,12 +312,19 @@ def main():
     ap.add_argument("--top", type=int, default=25)
     ap.add_argument("--no-delivery", action="store_true")
     ap.add_argument("--out", default="screen_{d}.csv")
+    ap.add_argument("--no-fundamentals", action="store_true")
+    ap.add_argument("--ingest", nargs="+", metavar="JSON", help="merge saved NSE MCP responses into --csv-dir and exit")
     a = ap.parse_args()
 
-    syms = a.symbols.split(",") if a.symbols else load_universe(a.universe)["symbol"].tolist()
+    if a.ingest:
+        sys.exit(f"ingested {ingest_mcp(a.ingest, a.csv_dir)} rows into {a.csv_dir}")
+    uni = load_universe(a.universe) if a.universe or not a.symbols else None
+    syms = a.symbols.split(",") if a.symbols else uni["symbol"].tolist()
+    industry = dict(zip(uni["symbol"], uni["industry"])) if uni is not None else {}
     load = kite_loader() if a.source == "kite" else csv_loader(a.csv_dir)
     deliv = None if a.no_delivery else load_delivery()
-    res = run(syms, load, deliv)
+    fund = None if a.no_fundamentals else load_fundamentals(syms)
+    res = run(syms, load, deliv, fund, industry)
     if res.empty:
         sys.exit("Nothing passed the liquidity/data gates.")
     res.to_csv(a.out.format(d=dt.date.today().isoformat()))
