@@ -170,7 +170,7 @@ tr.hl td { background: var(--surface2); font-weight: 600; }
 .kb-t { background: var(--surface2); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-width: 0; }
 .kb-t .l { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; } .kb-t .v { font: 600 17px/1.3 var(--serif); margin-top: 2px; } .kb-t .v small { font: 400 11.5px var(--sans); }
 .kb-t .d { font-size: 12px; color: var(--muted); margin-top: 2px; } .kb-t .d .pill { text-transform: none; letter-spacing: 0; }
-.intra { margin-top: 14px; } .chart-box.tall { height: 340px; } .chart-box.short { height: 210px; }
+.intra { margin-top: 14px; } .chart-box.tall { height: 340px; } .chart-box.short { height: 210px; } .chart-box.big { height: 340px; } .chart-box.strip2 { height: 120px; margin-top: 2px; }
 .kb-alert { margin: 6px 0 0; padding: 5px 9px; border-radius: 8px; font-size: 12.5px; background: var(--surface2); border-left: 3px solid var(--warn); } .kb-alert.bad { border-left-color: var(--bad); } .kb-alert.info { border-left-color: var(--info); }
 .kb-strip, .kb-key { margin-top: 8px; font-size: 12.5px; color: var(--muted); } .kb-strip b { color: var(--ink); }
 .stream table td { font-size: 13.5px; } .stream .pill { font-size: 11.5px; text-transform: none; letter-spacing: 0; }
@@ -217,7 +217,7 @@ footer { color: var(--muted); font-size: 12px; padding-block: 18px; }
 <header class="mast">
   <div class="wrap">
     <div class="mast-top">
-      <div class="brand"><h1>F&amp;O Expiry Desk</h1><span id="asof">Nifty: 3 weeklies (excl. monthly) + monthly · Bank Nifty: monthly</span></div>
+      <div class="brand"><h1>F&amp;O Expiry Desk</h1><span id="asof">Nifty: 3 weeklies (excl. monthly) + monthly · Bank Nifty: monthly (next month from the 20th)</span></div>
       <div class="ticker" id="ticker" aria-label="Index levels"></div>
       <div class="sp"></div>
       <span class="chip" id="status">Connecting to Kite…</span>
@@ -239,7 +239,7 @@ footer { color: var(--muted); font-size: 12px; padding-block: 18px; }
 /*ENGINE-START*/
 const UNDERLYINGS = [
   { name: 'NIFTY', label: 'Nifty', spot: 'NSE:NIFTY 50', token: 256265, step: 50, kinds: ['weekly', 'weekly2', 'weekly3', 'monthly'], thr: 0.003, lot: 65 },
-  { name: 'BANKNIFTY', label: 'Bank Nifty', spot: 'NSE:NIFTY BANK', token: 260105, step: 100, kinds: ['monthly'], thr: 0.004, lot: 30 },
+  { name: 'BANKNIFTY', label: 'Bank Nifty', spot: 'NSE:NIFTY BANK', token: 260105, step: 100, kinds: ['monthly', 'monthly2'], thr: 0.004, lot: 30 },
 ];
 const VIX = 'NSE:INDIA VIX';
 const SLOTS = ['09:45', '12:30', '15:05'];
@@ -268,7 +268,10 @@ function pickContracts(all, now) {
   if (!liveNow.length) return { live: [], monthly: null, weeklies: [] };
   const monthEnds = new Set(live.filter((e, i) => i === live.length - 1 || live[i + 1].slice(0, 7) !== e.slice(0, 7)));
   const monthly = liveNow.filter(e => e.slice(0, 7) === liveNow[0].slice(0, 7)).pop();
-  return { live: liveNow, monthly, weeklies: liveNow.filter(e => !monthEnds.has(e)) };
+  // monthly2 (Bank Nifty only, which has monthlies alone): from the 20th, the last live expiry of the next calendar month
+  const nm = liveNow.find(e => e.slice(0, 7) > monthly.slice(0, 7));
+  const monthly2 = nm && now.date.slice(8) >= '20' && monthly.slice(0, 7) === now.date.slice(0, 7) ? liveNow.filter(e => e.slice(0, 7) === nm.slice(0, 7)).pop() : null;
+  return { live: liveNow, monthly, monthly2, weeklies: liveNow.filter(e => !monthEnds.has(e)) };
 }
 function dteBucket(today, expiry) {
   let n = 0; const d = new Date(today + 'T00:00:00Z'); const end = new Date(expiry + 'T00:00:00Z');
@@ -1032,7 +1035,7 @@ async function refreshUnderlying(u, now) {
   const futExp = mch.future.expiry_date || monthly, futId = mch.future.id;
   (S.futSym = S.futSym || {})[u.name] = futId; // the 1-minute spot call also quotes the futures for the Intraday tab
   // weekly/weekly2/weekly3 = the first three non-monthly expiries; monthly carries the future
-  const exps = {}; ['weekly', 'weekly2', 'weekly3'].forEach((k, i) => { if (u.kinds.includes(k) && pick.weeklies[i]) exps[k] = pick.weeklies[i]; }); if (u.kinds.includes('monthly')) exps.monthly = monthly;
+  const exps = {}; ['weekly', 'weekly2', 'weekly3'].forEach((k, i) => { if (u.kinds.includes(k) && pick.weeklies[i]) exps[k] = pick.weeklies[i]; }); if (u.kinds.includes('monthly')) exps.monthly = monthly; if (u.kinds.includes('monthly2') && pick.monthly2) exps.monthly2 = pick.monthly2;
   const head = await kite({ mode: 'quote', instruments: [u.spot, VIX, futId] });
   if (!head[u.spot] || !head[futId]) throw { code: 'no_quote', message: 'Kite returned no quote for ' + u.label + ' spot or futures' };
   const spot = parseQuote(head[u.spot]).ltp, fut = parseQuote(head[futId]).ltp, vix = head[VIX] ? parseQuote(head[VIX]).ltp : null;
@@ -1059,6 +1062,7 @@ async function refreshUnderlying(u, now) {
   }
   for (const kind of u.kinds) {
     const exp = exps[kind], snap = chains[exp], key = `${u.name}-${kind}`;
+    if (!exp) { delete S.panels[key]; continue; } // monthly2 only exists from the 20th; drop a panel left over from the last month
     const prevPanel = S.panels[key];
     const oiPrev = prevPanel && prevPanel.expiry === exp && prevPanel.oiClose && prevPanel.oiCloseDate < now.date ? prevPanel.oiClose
       : prevPanel && prevPanel.expiry === exp ? prevPanel.oiPrevClose || null : null;
@@ -1251,7 +1255,7 @@ function activeTop() {
   return `<div class="grid">${UNDERLYINGS.map(u => { const it = S.intra[u.name], a = it && it.active, spot = (S.panels[`${u.name}-${u.kinds[0]}`] || {}).spot;
     const chg = a && a.mode === 'change', d = S.diary[`${u.name}-${ist().date}`], bt = d && d.open && d.open.oi ? tlabel(d.open.oi.ms) : '09:30';
     return `<div class="card s6 acttop"><div class="kb-h"><h3>${esc(u.label)}</h3><small class="mut">${chg ? `OI change since ${bt}` : 'open interest (no change yet)'} · ±1.5% of ${fmt(spot)}</small></div>
-      ${a && a.strikes.length ? `<div class="chart-box short"><canvas id="iact-${u.name}" role="img" aria-label="${esc(u.label)} call and put open interest ${chg ? 'change ' : ''}by strike near spot"></canvas></div>` : '<p class="note" style="margin:0">Appears with the first option chain of the day.</p>'}</div>`; }).join('')}</div>
+      ${a && a.strikes.length ? `<div class="chart-box big"><canvas id="iact-${u.name}" role="img" aria-label="${esc(u.label)} call and put open interest ${chg ? 'change ' : ''}by strike near spot"></canvas></div>` : '<p class="note" style="margin:0">Appears with the first option chain of the day.</p>'}</div>`; }).join('')}</div>
     <div class="kb-key"><span style="color:var(--ce)">■</span> Calls <span style="color:var(--pe)">■</span> Puts · on a change graph, up = contracts added and down = closed · darker = biggest 3 · dashed line = spot</div>`;
 }
 function detailView(u, it, dia) {
@@ -1263,9 +1267,12 @@ function detailView(u, it, dia) {
   return `<details class="card det" data-det="${u.name}"${S.det && S.det[u.name] ? ' open' : ''}><summary><b>${esc(u.label)}: details</b> <small class="mut">why the trend, levels, chart, top options, signals, diary</small></summary>
     <ul class="why">${it.trend.parts.map(p => `<li><span class="${p.v > 0 ? 'up' : p.v < 0 ? 'dn' : 'mut'}">${p.v > 0 ? '▲' : p.v < 0 ? '▼' : '•'}</span> ${esc(p.why)}</li>`).join('')}</ul>
     ${strip ? `<div class="strip">${strip}</div>` : ''}
-    <div class="grid" style="margin-top:10px"><div class="s4">${intraLevels(it, it.fut.ltp)}</div><div class="s8"><div class="chart-box short"><canvas id="intra-${u.name}" role="img" aria-label="${esc(u.label)} futures price, VWAP and open interest today"></canvas></div></div></div>
+    <div class="sub" style="margin:10px 0 4px">Futures price today (solid) against VWAP (dashed): price holding above VWAP means buyers are in control. Open interest is the strip underneath.</div>
+    <div class="chart-box big"><canvas id="intra-${u.name}" role="img" aria-label="${esc(u.label)} futures price and VWAP today"></canvas></div>
+    <div class="chart-box strip2"><canvas id="intraoi-${u.name}" role="img" aria-label="${esc(u.label)} futures open interest today"></canvas></div>
+    <div style="margin-top:10px">${intraLevels(it, it.fut.ltp)}</div>
     ${a && a.calls.length ? `<div class="grid" style="margin-top:10px"><div class="s6"><div class="sub" style="margin:0 0 4px">${esc(a.text)}</div><div class="tw"><table class="compact"><thead><tr><th>Option</th><th>Read</th><th class="r">Price vs 09:30</th><th class="r">OI chg</th></tr></thead><tbody>${a.calls.map(optRow).join('')}${a.puts.map(optRow).join('')}</tbody></table></div></div>
-      ${base ? `<div class="s6"><div class="sub" style="margin:0 0 4px">Calls vs puts added through the day, and PCR</div><div class="chart-box short"><canvas id="ipcr-${u.name}" role="img" aria-label="${esc(u.label)} total call and put open interest change and put/call ratio through the day"></canvas></div></div>` : ''}</div>` : ''}
+      ${base ? `<div class="s6"><div class="sub" style="margin:0 0 4px">Calls vs puts added through the day, and PCR</div><div class="chart-box big"><canvas id="ipcr-${u.name}" role="img" aria-label="${esc(u.label)} total call and put open interest change and put/call ratio through the day"></canvas></div></div>` : ''}</div>` : ''}
     ${sigs.length ? `<div class="tw" style="margin-top:10px"><table class="compact"><thead><tr><th>Signal</th><th class="r">Entry</th><th class="r">Invalid</th><th class="r">Target</th><th class="r">+30m</th><th class="r">+60m</th></tr></thead><tbody>${sigs.map(s => { const r = s.result || {}, f = x => x == null ? '…' : `<span class="${x >= 0 ? 'up' : 'dn'}">${x >= 0 ? '+' : ''}${x.toFixed(0)}</span>`;
       return `<tr title="${esc(s.why)}"><td>${tlabel(s.ms)} <span class="pill ${s.side === 'long' ? 'p-good' : 'p-bad'}">${s.side}</span></td><td class="r">${fmt(s.entry)}</td><td class="r">${fmt(s.stop)}</td><td class="r">${fmt(s.target)}</td><td class="r">${f(r.at30)}</td><td class="r">${f(r.at60)}${r.stopped ? ' <small class="dn">stop</small>' : ''}</td></tr>`; }).join('')}</tbody></table></div>` : ''}
     ${dia && dia.snaps.length ? `<div class="tw" style="margin-top:10px"><table class="compact"><thead><tr><th>Diary</th><th class="r">Futures</th><th>Trend</th><th>Build-up</th><th class="r">PCR</th></tr></thead><tbody>${dia.snaps.slice(-6).reverse().map(x => `<tr><td>${x.hm}</td><td class="r">${fmt(x.fut)}</td><td><span class="pill ${TCLS[x.label]}">${x.label}</span> ${x.score >= 0 ? '+' : ''}${(+x.score).toFixed(1)}</td><td>${BSHORT[x.build]}</td><td class="r">${x.pcr == null ? '—' : (+x.pcr).toFixed(2)}</td></tr>`).join('')}</tbody></table></div>` : ''}
@@ -1389,29 +1396,33 @@ function drawIntraday() {
     if (cv2 && it0 && base && it0.optSeries && it0.optSeries.length) {
       const c0 = base.ce.reduce((a, b) => a + b, 0), p0 = base.pe.reduce((a, b) => a + b, 0), ser = it0.optSeries.filter(x => x.ms >= base.ms - 60e3);
       S.charts['ipcr' + u.name] = new Chart(cv2, { type: 'line', data: { labels: ser.map(x => tlabel(x.ms)), datasets: [
-        { label: 'Calls', data: ser.map(x => x.ce - c0), borderColor: css('--ce'), backgroundColor: css('--ce'), borderWidth: 2, pointRadius: 2, yAxisID: 'y' },
-        { label: 'Puts', data: ser.map(x => x.pe - p0), borderColor: css('--pe'), backgroundColor: css('--pe'), borderWidth: 2, pointRadius: 2, yAxisID: 'y' },
+        { label: 'Calls', data: ser.map(x => x.ce - c0), borderColor: css('--ce'), backgroundColor: css('--ce'), borderWidth: 2.5, pointRadius: 0, pointHitRadius: 8, yAxisID: 'y' },
+        { label: 'Puts', data: ser.map(x => x.pe - p0), borderColor: css('--pe'), backgroundColor: css('--pe'), borderWidth: 2.5, pointRadius: 0, pointHitRadius: 8, yAxisID: 'y' },
         { label: 'Put/call ratio', data: ser.map(x => x.ce ? x.pe / x.ce : null), borderColor: css('--fwd'), borderDash: [5, 4], borderWidth: 2, pointRadius: 0, yAxisID: 'y2' }] },
         options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
-          plugins: { legend: { labels: { color: tick, boxWidth: 10, boxHeight: 10 } }, tooltip: { callbacks: { label: x => x.dataset.yAxisID === 'y2' ? `PCR ${x.parsed.y.toFixed(2)}` : `${x.dataset.label}: ${fmtQ(x.parsed.y)}` } } },
-          scales: { x: { grid: { display: false }, ticks: { color: tick, maxRotation: 0, autoSkipPadding: 10 } }, y: { grid: { color: grid }, border: { display: false }, ticks: { color: tick, callback: v => fmtQ(v) } },
-            y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: { color: tick, callback: v => (+v).toFixed(2) } } } } });
+          plugins: { legend: { labels: { color: tick, boxWidth: 12, boxHeight: 3, font: { size: 12 } } }, tooltip: { callbacks: { label: x => x.dataset.yAxisID === 'y2' ? `PCR ${x.parsed.y.toFixed(2)}` : `${x.dataset.label}: ${fmtQ(x.parsed.y)}` } } },
+          scales: { x: { grid: { display: false }, ticks: { color: tick, maxRotation: 0, maxTicksLimit: 8, font: { size: 11 } } }, y: { title: { display: true, text: 'OI added since open', color: tick }, grid: { color: grid }, border: { display: false }, ticks: { color: tick, callback: v => fmtQ(v) } },
+            y2: { title: { display: true, text: 'PCR (dashed)', color: tick }, position: 'right', grid: { display: false }, border: { display: false }, ticks: { color: tick, callback: v => (+v).toFixed(2) } } } } });
     }
     const cv = document.getElementById('intra-' + u.name), it = S.intra[u.name]; if (!cv || !it || !it.candles || !it.candles.length) continue;
     const c = it.candles; let pv = 0, vv = 0; const vw = c.map(b => { pv += (b.high + b.low + b.close) / 3 * b.volume; vv += b.volume; return vv ? pv / vv : null; });
-    S.charts['intra' + u.name] = new Chart(cv, { data: { labels: c.map(b => tlabel(b.ms)), datasets: [
-      { type: 'line', label: 'Futures', data: c.map(b => b.close), borderColor: css('--ce'), backgroundColor: css('--ce'), borderWidth: 2, pointRadius: 2, yAxisID: 'y' },
-      { type: 'line', label: 'VWAP', data: vw, borderColor: css('--fwd'), borderDash: [5, 4], borderWidth: 2, pointRadius: 0, yAxisID: 'y' },
-      { type: 'bar', label: 'Open interest', data: c.map(b => b.oi), backgroundColor: css('--band68'), yAxisID: 'y2' }] },
+    const xs = { grid: { display: false }, ticks: { color: tick, maxRotation: 0, maxTicksLimit: 8, font: { size: 11 } } }, fitY = { afterFit: a => { a.width = 62; } };
+    S.charts['intra' + u.name] = new Chart(cv, { type: 'line', data: { labels: c.map(b => tlabel(b.ms)), datasets: [
+      { label: 'Futures', data: c.map(b => b.close), borderColor: css('--ce'), backgroundColor: css('--ce'), borderWidth: 2.5, pointRadius: 0, pointHitRadius: 8 },
+      { label: 'VWAP', data: vw, borderColor: css('--fwd'), borderDash: [6, 4], borderWidth: 2, pointRadius: 0, pointHitRadius: 8 }] },
       options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
-        plugins: { legend: { labels: { color: tick, boxWidth: 10, boxHeight: 10 } }, tooltip: { callbacks: { label: x => `${x.dataset.label}: ${x.dataset.yAxisID === 'y2' ? (x.parsed.y / 1e6).toFixed(2) + 'M' : fmt(x.parsed.y)}` } } },
-        scales: { x: { grid: { display: false }, ticks: { color: tick, maxRotation: 0, autoSkipPadding: 8 } }, y: { grid: { color: grid }, border: { display: false }, ticks: { color: tick, callback: v => fmt(v) } },
-          y2: { position: 'right', grid: { display: false }, border: { display: false }, ticks: { color: tick, callback: v => (v / 1e6).toFixed(1) + 'M' } } } } });
+        plugins: { legend: { labels: { color: tick, boxWidth: 12, boxHeight: 3, font: { size: 12 } } }, tooltip: { callbacks: { label: x => `${x.dataset.label}: ${fmt(x.parsed.y)}` } } },
+        scales: { x: { ...xs, ticks: { ...xs.ticks, display: false } }, y: { ...fitY, grace: '8%', grid: { color: grid }, border: { display: false }, ticks: { color: tick, font: { size: 11 }, callback: v => fmt(v) } } } } });
+    const co = document.getElementById('intraoi-' + u.name);
+    if (co) S.charts['intraoi' + u.name] = new Chart(co, { type: 'bar', data: { labels: c.map(b => tlabel(b.ms)), datasets: [{ label: 'Open interest', data: c.map(b => b.oi), backgroundColor: css('--band68'), borderRadius: 2 }] },
+      options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { display: false }, tooltip: { callbacks: { label: x => `Open interest: ${(x.parsed.y / 1e6).toFixed(2)}M` } } },
+        scales: { x: xs, y: { ...fitY, grace: '10%', grid: { color: grid }, border: { display: false }, ticks: { color: tick, maxTicksLimit: 3, font: { size: 11 }, callback: v => (v / 1e6).toFixed(1) + 'M' } } } } });
   }
 }
 
 // ---------- rendering
-const KIND = { weekly: 'current weekly', weekly2: 'next weekly', weekly3: 'third weekly', monthly: 'monthly' };
+const KIND = { weekly: 'current weekly', weekly2: 'next weekly', weekly3: 'third weekly', monthly: 'monthly', monthly2: 'next monthly' };
 const BUCKET = { gt5: '6+ trading days', '2to5': '2–5 trading days', le1: 'expiry day / 1 day' };
 const NAMES = { forward: 'Futures-implied', max_pain: 'Max pain', wall_centre: 'OI walls', gamma_pin: 'Gamma pin', pcr: 'PCR tilt', momentum: 'Momentum', pivot: 'Pivot' };
 const pct = x => x == null ? '—' : Math.round(x * 100) + '%';
@@ -1527,7 +1538,7 @@ function render() {
   if (S.err) setStatus(S.err.code === 'server_not_connected' || S.err.code === 'needs_reauth' ? 'Kite login needed' : S.err.code && ERR_COPY[S.err.code] ? 'Kite permission needed' : 'Problem loading ' + (S.err.where || 'data'), 'alert');
   else if (S.dataMs) setStatus((market ? 'Kite ✔ live · ' : 'Market closed · ') + 'data ' + tlabel(S.dataMs) + ' IST', market ? 'live' : '');
   renderTicker();
-  $('#asof').textContent = S.dataMs ? 'Updated ' + dtlabel(S.dataMs) + ' IST · refreshes every 5 min while open in market hours' : 'Nifty: 3 weeklies (excl. monthly) + monthly · Bank Nifty: monthly';
+  $('#asof').textContent = S.dataMs ? 'Updated ' + dtlabel(S.dataMs) + ' IST · refreshes every 5 min while open in market hours' : 'Nifty: 3 weeklies (excl. monthly) + monthly · Bank Nifty: monthly (next month from the 20th)';
   $('#banner').innerHTML = (S.err ? `<div class="banner bad">${esc(errText(S.err))}${Object.keys(S.panels).length ? ' Showing the last saved data below.' : ''}</div>` : '')
     + (S.flipBanner && Date.now() - S.flipBanner.ms < 30 * 60e3 ? `<div class="banner ${S.flipBanner.to === 'Down' ? 'bad' : 'info'}">⚠ ${esc(S.flipBanner.label)} trend change at ${tlabel(S.flipBanner.ms)}: ${esc(S.flipBanner.from)} → <b>${esc(S.flipBanner.to)}</b>. ${esc((S.flipBanner.reasons || []).slice(0, 2).join('; '))}. <button class="linkbtn" data-goto="intra">Intraday tab →</button></div>` : '')
     + (S.sigBanner && Date.now() - S.sigBanner.ms < 30 * 60e3 ? `<div class="banner">Opportunity line (unproven): ${esc(S.sigBanner.label)} ${esc(S.sigBanner.side)} at ${fmt(S.sigBanner.entry)}, invalid at ${fmt(S.sigBanner.stop)}, target ${fmt(S.sigBanner.target)}. <button class="linkbtn" data-goto="intra">Intraday tab →</button></div>` : '');

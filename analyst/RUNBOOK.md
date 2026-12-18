@@ -140,7 +140,7 @@ node R/analyst/prep.js plan --latest W/dump/analyst/latest.json --spot 'NIFTY=<s
 - **High:** can move the index more than 1% before expiry. Examples: RBI policy, FOMC, US CPI, the Union Budget, elections, a large bank's results (for Bank Nifty).
 - **Remove** events that have already passed.
 
-**Overlays:** one per key: `NIFTY-weekly`, `NIFTY-weekly2`, `NIFTY-weekly3`, `NIFTY-monthly` and `BANKNIFTY-monthly`.
+**Overlays:** one per key: `NIFTY-weekly`, `NIFTY-weekly2`, `NIFTY-weekly3`, `NIFTY-monthly`, `BANKNIFTY-monthly` and, from the 20th of the month, `BANKNIFTY-monthly2` (the next month's expiry).
 - Each key counts only events on or before its own expiry.
 - **`bandMult`:**
   - 1.0 with no events.
