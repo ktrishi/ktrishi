@@ -141,8 +141,9 @@ def parse_screener(html):
     debt, eq, res = _row(html, "Borrowings"), _row(html, "Equity Capital"), _row(html, "Reserves")
     f["de"] = round(debt[-1] / (eq[-1] + res[-1]), 2) if debt and eq and res and eq[-1] + res[-1] > 0 else np.nan
     prom = _row(html[html.find('id="shareholding"'):], "Promoters")
-    f["promoter"] = prom[-1] if prom else np.nan
-    f["promoter_chg_1y"] = round(prom[-1] - prom[-5], 2) if len(prom) >= 5 else np.nan
+    has = bool(prom) and prom[-1] > 0  # 0% = promoter declassified (e.g. HDFC Bank), not a sell-off
+    f["promoter"] = prom[-1] if has else np.nan
+    f["promoter_chg_1y"] = round(prom[-1] - prom[-5], 2) if has and len(prom) >= 5 else np.nan
     return f
 
 
@@ -297,6 +298,8 @@ def run(symbols, load, delivery=None, fund=None, industry=None):
     if fund is not None and len(fund):
         res = res.join(fund.drop(columns="asof", errors="ignore"), on="symbol")
         res["fund_fails"] = [",".join(quality_fails(r, (industry or {}).get(r["symbol"], ""))) for r in res.to_dict("records")]
+        for sym, why in res.loc[res["fund_fails"] != "", ["symbol", "fund_fails"]].values:
+            print(f"fundamentals gate dropped {sym}: {why}", file=sys.stderr)
         res = res[res["fund_fails"] == ""]  # hard gate: technicals only on quality businesses
         res["score"] += np.clip(res["roce"].fillna(res["roe"]).fillna(12) - 12, 0, 20) / 2  # up to +10 for high returns on capital
     res["rs_rank"] = res["rs_vs_nifty"].rank(pct=True).mul(100).round()

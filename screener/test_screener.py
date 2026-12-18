@@ -67,6 +67,8 @@ def test_quality_gate():
     assert quality_fails({"roce": 7, "de": 6, "roe_3y": 15, "sales_g3": 10, "profit_g3": 10}, "Financial Services") == []
     assert quality_fails({"roce": 7, "de": 6}) == ["roce", "de"]  # missing data is not a fail
     assert quality_fails({}) == []
+    declassified = SCREENER_HTML.replace("53.50%", "0.00%")
+    assert quality_fails(parse_screener(declassified)) == []  # promoter stake -> 0 is declassification, not selling
 
 def test_ingest_mcp_and_bonus_adjustment():
     d = tempfile.mkdtemp()
