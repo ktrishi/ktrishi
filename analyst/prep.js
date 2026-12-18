@@ -64,8 +64,8 @@ function planCmd(o) {
     for (const g of byExp.values()) {
       g.lo = Math.ceil(s * (1 - g.window) / u.step) * u.step; g.hi = Math.floor(s * (1 + g.window) / u.step) * u.step;
       g.instruments = 2 * ((g.hi - g.lo) / u.step + 1);
-      // Nifty weeklies in quote call 1; the two current monthlies in call 2; next-month contracts (from the 20th) in call 3, to stay under 500
-      g.call = g.kinds.includes('monthly2') ? 3 : u.name === 'NIFTY' && !g.kinds.includes('monthly') ? 1 : 2;
+      // the Nifty weeklies go in quote call 1; Nifty monthly and Bank Nifty in call 2 (each well under 500)
+      g.call = u.name === 'NIFTY' && !g.kinds.includes('monthly') ? 1 : 2;
       idx.contracts.push(g);
     }
     plan.indices[u.name] = idx;
@@ -75,9 +75,8 @@ function planCmd(o) {
     process.exit(5);
   }
   const extras = [...Object.values(plan.indices).map(i => i.future), ...eng.UNDERLYINGS.map(u => u.spot), 'NSE:INDIA VIX'];
-  for (const call of [1, 2, 3]) {
+  for (const call of [1, 2]) {
     const lines = []; let n = call === 2 ? extras.length : 0;
-    if (call === 3 && !Object.values(plan.indices).some(i => i.contracts.some(g => g.call === 3))) continue;
     for (const [name, idx] of Object.entries(plan.indices)) for (const g of idx.contracts.filter(g => g.call === call)) {
       lines.push(`  ${g.prefix}<strike>CE and ${g.prefix}<strike>PE for strikes ${g.lo} to ${g.hi} step ${idx.step} (${g.instruments}) - ${name} ${g.kinds.join('+')} ${g.expiry}`);
       n += g.instruments;
