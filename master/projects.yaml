@@ -41,3 +41,10 @@ projects:
 
   - name: Master coordinator
     sessions: [session_014iKEm4VRu7rUhXDiD48UeP]
+
+  - name: Stock screener (NSE selection + entry levels)
+    repo: ktrishi/ktrishi
+    path: screener/
+    branch: claude/pensive-noether-vhmqo2
+    env: pc            # needs Kite token + NSE archives; cloud network blocks both
+    priority: medium

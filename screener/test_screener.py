@@ -1,0 +1,102 @@
+"""Self-check on synthetic data: python -m pytest screener/ (or python screener/test_screener.py)."""
+import numpy as np
+import pandas as pd
+import json, os, tempfile
+from screener import analyse, csv_loader, ingest_mcp, levels, parse_screener, quality_fails, run
+
+# Trimmed to the structure of a Screener.in company page (Dec 2026), numbers invented.
+SCREENER_HTML = """
+<ul id="top-ratios">
+<li><span class="name"> Market Cap </span><span class="nowrap value">Rs <span class="number">12,500</span> Cr.</span></li>
+<li><span class="name"> Stock P/E </span><span class="nowrap value"><span class="number">32.4</span></span></li>
+<li><span class="name"> ROCE </span><span class="nowrap value"><span class="number">24.1</span> %</span></li>
+<li><span class="name"> ROE </span><span class="nowrap value"><span class="number">19.5</span> %</span></li>
+</ul>
+<table class="ranges-table"><tr><th colspan="2">Compounded Sales Growth</th></tr><tr><td>5 Years:</td><td>14%</td></tr><tr><td>3 Years:</td><td>18%</td></tr></table>
+<table class="ranges-table"><tr><th colspan="2">Compounded Profit Growth</th></tr><tr><td>3 Years:</td><td>22%</td></tr></table>
+<table class="ranges-table"><tr><th colspan="2">Return on Equity</th></tr><tr><td>3 Years:</td><td>20%</td></tr></table>
+<table><tr class="stripe"><td class="text"> Equity Capital </td><td class=""> 100 </td><td class=""> 100 </td></tr>
+<tr><td class="text"> Reserves </td><td class=""> 1,800 </td><td class=""> 1,900 </td></tr>
+<tr><td class="text"><button class="button-plain"> Borrowings&nbsp;<span class="blue-icon">+</span></button></td><td class=""> 500 </td><td class=""> 600 </td></tr></table>
+<section id="shareholding"><table><tr><td class="text"><button class="button-plain"> Promoters&nbsp;<span>+</span></button></td>
+<td>60.00%</td><td>59.00%</td><td>58.00%</td><td>57.00%</td><td>53.50%</td></tr></table></section>
+"""
+
+def frame(close, vol=1e6):
+    close = np.asarray(close, float)
+    idx = pd.bdate_range("2025-01-01", periods=len(close))
+    v = np.full(len(close), vol)
+    return pd.DataFrame({"open": close, "high": close * 1.01, "low": close * 0.99, "close": close, "volume": v}, idx)
+
+def test_breakout_detected_with_sane_plan():
+    rng = np.random.default_rng(0)
+    up = np.linspace(100, 160, 240) + rng.normal(0, 1, 240)
+    base = 160 + rng.normal(0, 1.5, 40)  # 2-month base under ~163
+    c = np.r_[up, base, 170]
+    df = frame(c)
+    df.iloc[-1, df.columns.get_loc("volume")] = 3e6   # 3x volume on breakout
+    df.iloc[-1, df.columns.get_loc("low")] = 163       # closes near day high
+    r = analyse(df, frame(np.linspace(100, 110, len(c))))
+    assert r["setup"] == "BREAKOUT", r
+    assert r["stop"] < r["entry"] < r["target"]
+    assert r["rs_vs_nifty"] > 0 and r["trend_pts"] >= 5
+
+def test_downtrend_is_avoid():
+    r = analyse(frame(np.linspace(200, 100, 300)), frame(np.linspace(100, 110, 300)))
+    assert r["setup"] == "AVOID" and np.isnan(r["entry"])
+
+def test_levels_cluster_repeated_tops():
+    c = np.tile(np.r_[np.linspace(90, 100, 10), np.linspace(100, 90, 10)], 6)
+    zones = levels(frame(c))
+    assert any(abs(p - 101) < 1.5 and n >= 4 for p, n in zones), zones
+
+def test_run_applies_liquidity_gate():
+    c = np.linspace(100, 150, 300)
+    data = {"NIFTY": frame(c), "LIQ": frame(c, 1e6), "ILLIQ": frame(c, 1e3)}
+    res = run(["LIQ", "ILLIQ", "MISSING"], data.get)
+    assert list(res.index) == ["LIQ"]
+
+def test_parse_screener():
+    f = parse_screener(SCREENER_HTML)
+    assert f == {"mcap_cr": 12500, "pe": 32.4, "roce": 24.1, "roe": 19.5, "sales_g3": 18, "profit_g3": 22,
+                 "roe_3y": 20, "de": 0.3, "promoter": 53.5, "promoter_chg_1y": -6.5}, f
+
+def test_quality_gate():
+    f = parse_screener(SCREENER_HTML)
+    assert quality_fails(f) == ["promoter_cut"]  # 6.5pp promoter selling in a year
+    assert quality_fails({"roce": 7, "de": 6, "roe_3y": 15, "sales_g3": 10, "profit_g3": 10}, "Financial Services") == []
+    assert quality_fails({"roce": 7, "de": 6}) == ["roce", "de"]  # missing data is not a fail
+    assert quality_fails({}) == []
+    standalone = SCREENER_HTML.replace("> 600 <", "> 3,000 <")  # standalone borrowings 3000 -> D/E 1.5
+    assert parse_screener(SCREENER_HTML, standalone)["de"] == 1.5
+    assert quality_fails(parse_screener(SCREENER_HTML, standalone)) == ["de", "promoter_cut"]
+    assert parse_screener(SCREENER_HTML, "<html></html>")["de"] == 0.3  # no standalone data -> consolidated
+    declassified = SCREENER_HTML.replace("53.50%", "0.00%")
+    assert quality_fails(parse_screener(declassified)) == []  # promoter stake -> 0 is declassification, not selling
+
+def test_ingest_mcp_and_bonus_adjustment():
+    d = tempfile.mkdtemp()
+    hist = {"symbol": "ABC", "data": [{"symbol": "ABC", "date": "2024-10-25", "open": 200, "high": 210, "low": 190, "close": 200, "volume": 10},
+                                      {"symbol": "ABC", "date": "2024-10-28", "open": 101, "high": 105, "low": 99, "close": 102, "volume": 20}]}
+    bulk = {"quotes": [{"symbol": "ABC", "date": "2024-10-29", "open": 102, "high": 104, "low": 100, "close": 103, "volume": 30}]}
+    idx = {"index": "Nifty 50", "data": [{"date": "2024-10-28", "open": 1, "high": 1, "low": 1, "close": 1, "volume": 1}]}
+    ca = {"symbol": "ABC", "actions": [{"exDate": "2024-10-28", "actionType": "BONUS", "adjustmentFactor": 0.5}]}
+    paths = []
+    for i, obj in enumerate((hist, bulk, idx, ca, hist)):  # hist twice: re-ingest must not duplicate
+        paths.append(os.path.join(d, f"r{i}.json")); json.dump(obj, open(paths[-1], "w"))
+    ingest_mcp(paths, d)
+    df = csv_loader(d)("ABC")
+    assert list(df["close"]) == [100, 102, 103] and df["volume"].iloc[0] == 20
+    assert csv_loader(d)("NIFTY") is not None
+
+def test_run_fundamental_gate_drops_weak_business():
+    c = np.linspace(100, 150, 300)
+    data = {"NIFTY": frame(c), "GOOD": frame(c), "WEAK": frame(c)}
+    fund = pd.DataFrame({"roce": [25, 6], "roe": [20, 5], "asof": "2026-12-18"}, index=["GOOD", "WEAK"])
+    res = run(["GOOD", "WEAK"], data.get, fund=fund)
+    assert list(res.index) == ["GOOD"]
+
+if __name__ == "__main__":
+    for name, f in list(globals().items()):
+        if name.startswith("test_"):
+            f(); print("ok", name)
