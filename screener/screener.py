@@ -123,7 +123,7 @@ def _num(x):
 
 def _row(html, label):
     """Numeric cells of the first table row whose label cell starts with `label`."""
-    m = re.search(r'<td class="text">\s*(?:<button[^>]*>\s*)?' + re.escape(label) + r'(?:&nbsp;|\s*<).*?</td>(.*?)</tr>', html, re.S)
+    m = re.search(r'<td class="text">\s*(?:<button[^>]*>\s*)?' + re.escape(label) + r'(?=&nbsp;|\s*<).*?</td>(.*?)</tr>', html, re.S)
     return [_num(v) for v in re.findall(r"<td[^>]*>\s*([^<]*?)\s*</td>", m.group(1))] if m else []
 
 

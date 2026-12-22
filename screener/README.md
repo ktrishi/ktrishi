@@ -37,3 +37,19 @@ python screener/screener.py --source csv --csv-dir data/ --symbols TITAN,TRENT,.
 
 Not investment advice. Screener.in fundamentals are scraped from the public page: a markup change breaks the parser
 (the self-check will not catch that; a run with blank ROCE everywhere will).
+
+## Buy/Hold/Sell dashboard: weekly fundamentals
+
+`buyhold.py` feeds the Nifty 100 Buy/Hold/Sell dashboard (claude.ai artifact). Prices are pulled live
+in the dashboard from Kite; only fundamentals come from here, refreshed by a weekly scheduled task.
+Screener.in is fetched through Firecrawl (the cloud proxy blocks it), so the script writes the scrape
+lists and parses the exports:
+
+```
+python3 buyhold.py ops1 > ops1.json                 # consolidated pages
+python3 buyhold.py ops2 cons.jsonl > ops2.json      # standalone pages + 5-year P/E charts
+python3 buyhold.py build cons.jsonl stand.jsonl fund_rows.json
+```
+
+`nifty100.json` is the universe with Kite instrument tokens (constituents as of 22 Dec 2026). Output
+files are data: keep them out of git.
