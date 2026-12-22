@@ -48,3 +48,11 @@ projects:
     branch: claude/pensive-noether-vhmqo2
     env: pc            # needs Kite token + NSE archives; cloud network blocks both
     priority: medium
+
+  - name: Buy/Hold/Sell dashboard (Nifty 100, positional)
+    repo: ktrishi/ktrishi
+    path: screener/buyhold.py
+    artifact: https://claude.ai/artifact/9RTDyFekXcdMFiPnhoyftZ
+    env: cloud         # prices live from Kite in the page; fundamentals via Firecrawl
+    schedule: weekly fundamentals refresh, Sunday 11:43 IST (scheduled task)
+    priority: medium

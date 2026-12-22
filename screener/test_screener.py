@@ -96,6 +96,20 @@ def test_run_fundamental_gate_drops_weak_business():
     res = run(["GOOD", "WEAK"], data.get, fund=fund)
     assert list(res.index) == ["GOOD"]
 
+def test_buyhold_extra_eps_cagr_and_ebit():
+    from buyhold import extra
+    cells = lambda vals: "".join(f"<td>{v}</td>" for v in vals)
+    html = ('<a href="/api/company/42/add/">' '<section id="profit-loss"><table><tr>' + "".join(f"<th>Mar {y}</th>" for y in range(2020, 2026)) + "<th>TTM</th></tr>"
+            f'<tr><td class="text">Sales&nbsp;</td>{cells([0,0,0,0,0,1000,1100])}</tr>'
+            f'<tr><td class="text">\n  Interest\n</td>{cells([0,0,0,0,0,10,20])}</tr>'
+            f'<tr><td class="text">\n  Profit before tax\n</td>{cells([0,0,0,0,0,100,200])}</tr>'
+            f'<tr><td class="text">\n  EPS in Rs\n</td>{cells([10,11,12,13,14,16.1,99])}</tr></table></section>')
+    e = extra(html)
+    assert e["company_id"] == 42
+    assert e["eps_cagr5"] == 10.0  # 10 -> 16.1 over five fiscal years; TTM column ignored
+    assert e["ebit_margin"] == 20.0  # (200 + 20) / 1100 on the latest column
+
+
 if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_"):

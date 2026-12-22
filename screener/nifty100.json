@@ -1,0 +1,607 @@
+{
+ "index": "Nifty 100",
+ "asof": "2026-12-22",
+ "nifty_token": 256265,
+ "stocks": [
+  {
+   "symbol": "ABB",
+   "name": "ABB India Ltd.",
+   "industry": "Capital Goods",
+   "token": 3329
+  },
+  {
+   "symbol": "ADANIENSOL",
+   "name": "Adani Energy Solutions Ltd.",
+   "industry": "Power",
+   "token": 2615553
+  },
+  {
+   "symbol": "ADANIENT",
+   "name": "Adani Enterprises Ltd.",
+   "industry": "Metals & Mining",
+   "token": 6401
+  },
+  {
+   "symbol": "ADANIGREEN",
+   "name": "Adani Green Energy Ltd.",
+   "industry": "Power",
+   "token": 912129
+  },
+  {
+   "symbol": "ADANIPORTS",
+   "name": "Adani Ports and Special Economic Zone Ltd.",
+   "industry": "Services",
+   "token": 3861249
+  },
+  {
+   "symbol": "ADANIPOWER",
+   "name": "Adani Power Ltd.",
+   "industry": "Power",
+   "token": 4451329
+  },
+  {
+   "symbol": "AMBUJACEM",
+   "name": "Ambuja Cements Ltd.",
+   "industry": "Construction Materials",
+   "token": 325121
+  },
+  {
+   "symbol": "APOLLOHOSP",
+   "name": "Apollo Hospitals Enterprise Ltd.",
+   "industry": "Healthcare",
+   "token": 40193
+  },
+  {
+   "symbol": "ASIANPAINT",
+   "name": "Asian Paints Ltd.",
+   "industry": "Consumer Durables",
+   "token": 60417
+  },
+  {
+   "symbol": "DMART",
+   "name": "Avenue Supermarts Ltd.",
+   "industry": "Consumer Services",
+   "token": 5097729
+  },
+  {
+   "symbol": "AXISBANK",
+   "name": "Axis Bank Ltd.",
+   "industry": "Financial Services",
+   "token": 1510401
+  },
+  {
+   "symbol": "BSE",
+   "name": "BSE Ltd.",
+   "industry": "Financial Services",
+   "token": 5013761
+  },
+  {
+   "symbol": "BAJAJ-AUTO",
+   "name": "Bajaj Auto Ltd.",
+   "industry": "Automobile and Auto Components",
+   "token": 4267265
+  },
+  {
+   "symbol": "BAJFINANCE",
+   "name": "Bajaj Finance Ltd.",
+   "industry": "Financial Services",
+   "token": 81153
+  },
+  {
+   "symbol": "BAJAJFINSV",
+   "name": "Bajaj Finserv Ltd.",
+   "industry": "Financial Services",
+   "token": 4268801
+  },
+  {
+   "symbol": "BAJAJHLDNG",
+   "name": "Bajaj Holdings & Investment Ltd.",
+   "industry": "Financial Services",
+   "token": 78081
+  },
+  {
+   "symbol": "BANKBARODA",
+   "name": "Bank of Baroda",
+   "industry": "Financial Services",
+   "token": 1195009
+  },
+  {
+   "symbol": "BEL",
+   "name": "Bharat Electronics Ltd.",
+   "industry": "Capital Goods",
+   "token": 98049
+  },
+  {
+   "symbol": "BPCL",
+   "name": "Bharat Petroleum Corporation Ltd.",
+   "industry": "Oil Gas & Consumable Fuels",
+   "token": 134657
+  },
+  {
+   "symbol": "BHARTIARTL",
+   "name": "Bharti Airtel Ltd.",
+   "industry": "Telecommunication",
+   "token": 2714625
+  },
+  {
+   "symbol": "BOSCHLTD",
+   "name": "Bosch Ltd.",
+   "industry": "Automobile and Auto Components",
+   "token": 558337
+  },
+  {
+   "symbol": "BRITANNIA",
+   "name": "Britannia Industries Ltd.",
+   "industry": "Fast Moving Consumer Goods",
+   "token": 140033
+  },
+  {
+   "symbol": "CGPOWER",
+   "name": "CG Power and Industrial Solutions Ltd.",
+   "industry": "Capital Goods",
+   "token": 194561
+  },
+  {
+   "symbol": "CANBK",
+   "name": "Canara Bank",
+   "industry": "Financial Services",
+   "token": 2763265
+  },
+  {
+   "symbol": "CHOLAFIN",
+   "name": "Cholamandalam Investment and Finance Company Ltd.",
+   "industry": "Financial Services",
+   "token": 175361
+  },
+  {
+   "symbol": "CIPLA",
+   "name": "Cipla Ltd.",
+   "industry": "Healthcare",
+   "token": 177665
+  },
+  {
+   "symbol": "COALINDIA",
+   "name": "Coal India Ltd.",
+   "industry": "Oil Gas & Consumable Fuels",
+   "token": 5215745
+  },
+  {
+   "symbol": "CUMMINSIND",
+   "name": "Cummins India Ltd.",
+   "industry": "Capital Goods",
+   "token": 486657
+  },
+  {
+   "symbol": "DLF",
+   "name": "DLF Ltd.",
+   "industry": "Realty",
+   "token": 3771393
+  },
+  {
+   "symbol": "DIVISLAB",
+   "name": "Divi's Laboratories Ltd.",
+   "industry": "Healthcare",
+   "token": 2800641
+  },
+  {
+   "symbol": "DRREDDY",
+   "name": "Dr. Reddy's Laboratories Ltd.",
+   "industry": "Healthcare",
+   "token": 225537
+  },
+  {
+   "symbol": "EICHERMOT",
+   "name": "Eicher Motors Ltd.",
+   "industry": "Automobile and Auto Components",
+   "token": 232961
+  },
+  {
+   "symbol": "ETERNAL",
+   "name": "Eternal Ltd.",
+   "industry": "Consumer Services",
+   "token": 1304833
+  },
+  {
+   "symbol": "GAIL",
+   "name": "GAIL (India) Ltd.",
+   "industry": "Oil Gas & Consumable Fuels",
+   "token": 1207553
+  },
+  {
+   "symbol": "GODREJCP",
+   "name": "Godrej Consumer Products Ltd.",
+   "industry": "Fast Moving Consumer Goods",
+   "token": 2585345
+  },
+  {
+   "symbol": "GRASIM",
+   "name": "Grasim Industries Ltd.",
+   "industry": "Construction Materials",
+   "token": 315393
+  },
+  {
+   "symbol": "HCLTECH",
+   "name": "HCL Technologies Ltd.",
+   "industry": "Information Technology",
+   "token": 1850625
+  },
+  {
+   "symbol": "HDFCAMC",
+   "name": "HDFC Asset Management Company Ltd.",
+   "industry": "Financial Services",
+   "token": 1086465
+  },
+  {
+   "symbol": "HDFCBANK",
+   "name": "HDFC Bank Ltd.",
+   "industry": "Financial Services",
+   "token": 341249
+  },
+  {
+   "symbol": "HDFCLIFE",
+   "name": "HDFC Life Insurance Company Ltd.",
+   "industry": "Financial Services",
+   "token": 119553
+  },
+  {
+   "symbol": "HINDALCO",
+   "name": "Hindalco Industries Ltd.",
+   "industry": "Metals & Mining",
+   "token": 348929
+  },
+  {
+   "symbol": "HAL",
+   "name": "Hindustan Aeronautics Ltd.",
+   "industry": "Capital Goods",
+   "token": 589569
+  },
+  {
+   "symbol": "HINDUNILVR",
+   "name": "Hindustan Unilever Ltd.",
+   "industry": "Fast Moving Consumer Goods",
+   "token": 356865
+  },
+  {
+   "symbol": "HINDZINC",
+   "name": "Hindustan Zinc Ltd.",
+   "industry": "Metals & Mining",
+   "token": 364545
+  },
+  {
+   "symbol": "POWERINDIA",
+   "name": "Hitachi Energy India Ltd.",
+   "industry": "Capital Goods",
+   "token": 4724993
+  },
+  {
+   "symbol": "HYUNDAI",
+   "name": "Hyundai Motor India Ltd.",
+   "industry": "Automobile and Auto Components",
+   "token": 6616065
+  },
+  {
+   "symbol": "ICICIBANK",
+   "name": "ICICI Bank Ltd.",
+   "industry": "Financial Services",
+   "token": 1270529
+  },
+  {
+   "symbol": "ITC",
+   "name": "ITC Ltd.",
+   "industry": "Fast Moving Consumer Goods",
+   "token": 424961
+  },
+  {
+   "symbol": "IOC",
+   "name": "Indian Oil Corporation Ltd.",
+   "industry": "Oil Gas & Consumable Fuels",
+   "token": 415745
+  },
+  {
+   "symbol": "IRFC",
+   "name": "Indian Railway Finance Corporation Ltd.",
+   "industry": "Financial Services",
+   "token": 519425
+  },
+  {
+   "symbol": "INFY",
+   "name": "Infosys Ltd.",
+   "industry": "Information Technology",
+   "token": 408065
+  },
+  {
+   "symbol": "INDIGO",
+   "name": "InterGlobe Aviation Ltd.",
+   "industry": "Services",
+   "token": 2865921
+  },
+  {
+   "symbol": "JSWSTEEL",
+   "name": "JSW Steel Ltd.",
+   "industry": "Metals & Mining",
+   "token": 3001089
+  },
+  {
+   "symbol": "JINDALSTEL",
+   "name": "Jindal Steel Ltd.",
+   "industry": "Metals & Mining",
+   "token": 1723649
+  },
+  {
+   "symbol": "JIOFIN",
+   "name": "Jio Financial Services Ltd.",
+   "industry": "Financial Services",
+   "token": 4644609
+  },
+  {
+   "symbol": "KOTAKBANK",
+   "name": "Kotak Mahindra Bank Ltd.",
+   "industry": "Financial Services",
+   "token": 492033
+  },
+  {
+   "symbol": "LTM",
+   "name": "LTM Ltd.",
+   "industry": "Information Technology",
+   "token": 4561409
+  },
+  {
+   "symbol": "LT",
+   "name": "Larsen & Toubro Ltd.",
+   "industry": "Construction",
+   "token": 2939649
+  },
+  {
+   "symbol": "M&M",
+   "name": "Mahindra & Mahindra Ltd.",
+   "industry": "Automobile and Auto Components",
+   "token": 519937
+  },
+  {
+   "symbol": "MARUTI",
+   "name": "Maruti Suzuki India Ltd.",
+   "industry": "Automobile and Auto Components",
+   "token": 2815745
+  },
+  {
+   "symbol": "MAXHEALTH",
+   "name": "Max Healthcare Institute Ltd.",
+   "industry": "Healthcare",
+   "token": 5728513
+  },
+  {
+   "symbol": "MAZDOCK",
+   "name": "Mazagoan Dock Shipbuilders Ltd.",
+   "industry": "Capital Goods",
+   "token": 130305
+  },
+  {
+   "symbol": "MUTHOOTFIN",
+   "name": "Muthoot Finance Ltd.",
+   "industry": "Financial Services",
+   "token": 6054401
+  },
+  {
+   "symbol": "NTPC",
+   "name": "NTPC Ltd.",
+   "industry": "Power",
+   "token": 2977281
+  },
+  {
+   "symbol": "NESTLEIND",
+   "name": "Nestle India Ltd.",
+   "industry": "Fast Moving Consumer Goods",
+   "token": 4598529
+  },
+  {
+   "symbol": "ONGC",
+   "name": "Oil & Natural Gas Corporation Ltd.",
+   "industry": "Oil Gas & Consumable Fuels",
+   "token": 633601
+  },
+  {
+   "symbol": "PIDILITIND",
+   "name": "Pidilite Industries Ltd.",
+   "industry": "Chemicals",
+   "token": 681985
+  },
+  {
+   "symbol": "POLYCAB",
+   "name": "Polycab India Ltd.",
+   "industry": "Capital Goods",
+   "token": 2455041
+  },
+  {
+   "symbol": "PFC",
+   "name": "Power Finance Corporation Ltd.",
+   "industry": "Financial Services",
+   "token": 3660545
+  },
+  {
+   "symbol": "POWERGRID",
+   "name": "Power Grid Corporation of India Ltd.",
+   "industry": "Power",
+   "token": 3834113
+  },
+  {
+   "symbol": "PNB",
+   "name": "Punjab National Bank",
+   "industry": "Financial Services",
+   "token": 2730497
+  },
+  {
+   "symbol": "RELIANCE",
+   "name": "Reliance Industries Ltd.",
+   "industry": "Oil Gas & Consumable Fuels",
+   "token": 738561
+  },
+  {
+   "symbol": "SBILIFE",
+   "name": "SBI Life Insurance Company Ltd.",
+   "industry": "Financial Services",
+   "token": 5582849
+  },
+  {
+   "symbol": "MOTHERSON",
+   "name": "Samvardhana Motherson International Ltd.",
+   "industry": "Automobile and Auto Components",
+   "token": 1076225
+  },
+  {
+   "symbol": "SHRIRAMFIN",
+   "name": "Shriram Finance Ltd.",
+   "industry": "Financial Services",
+   "token": 1102337
+  },
+  {
+   "symbol": "ENRIN",
+   "name": "Siemens Energy India Ltd.",
+   "industry": "Capital Goods",
+   "token": 193758977
+  },
+  {
+   "symbol": "SIEMENS",
+   "name": "Siemens Ltd.",
+   "industry": "Capital Goods",
+   "token": 806401
+  },
+  {
+   "symbol": "SOLARINDS",
+   "name": "Solar Industries India Ltd.",
+   "industry": "Chemicals",
+   "token": 3412993
+  },
+  {
+   "symbol": "SBIN",
+   "name": "State Bank of India",
+   "industry": "Financial Services",
+   "token": 779521
+  },
+  {
+   "symbol": "SUNPHARMA",
+   "name": "Sun Pharmaceutical Industries Ltd.",
+   "industry": "Healthcare",
+   "token": 857857
+  },
+  {
+   "symbol": "TVSMOTOR",
+   "name": "TVS Motor Company Ltd.",
+   "industry": "Automobile and Auto Components",
+   "token": 2170625
+  },
+  {
+   "symbol": "TATACAP",
+   "name": "Tata Capital Ltd.",
+   "industry": "Financial Services",
+   "token": 194371841
+  },
+  {
+   "symbol": "TCS",
+   "name": "Tata Consultancy Services Ltd.",
+   "industry": "Information Technology",
+   "token": 2953217
+  },
+  {
+   "symbol": "TATACONSUM",
+   "name": "Tata Consumer Products Ltd.",
+   "industry": "Fast Moving Consumer Goods",
+   "token": 878593
+  },
+  {
+   "symbol": "TMCV",
+   "name": "Tata Motors Ltd.",
+   "industry": "Capital Goods",
+   "token": 194504193
+  },
+  {
+   "symbol": "TMPV",
+   "name": "Tata Motors Passenger Vehicles Ltd.",
+   "industry": "Automobile and Auto Components",
+   "token": 884737
+  },
+  {
+   "symbol": "TATAPOWER",
+   "name": "Tata Power Co. Ltd.",
+   "industry": "Power",
+   "token": 877057
+  },
+  {
+   "symbol": "TATASTEEL",
+   "name": "Tata Steel Ltd.",
+   "industry": "Metals & Mining",
+   "token": 895745
+  },
+  {
+   "symbol": "TECHM",
+   "name": "Tech Mahindra Ltd.",
+   "industry": "Information Technology",
+   "token": 3465729
+  },
+  {
+   "symbol": "TITAN",
+   "name": "Titan Company Ltd.",
+   "industry": "Consumer Durables",
+   "token": 897537
+  },
+  {
+   "symbol": "TORNTPHARM",
+   "name": "Torrent Pharmaceuticals Ltd.",
+   "industry": "Healthcare",
+   "token": 900609
+  },
+  {
+   "symbol": "TRENT",
+   "name": "Trent Ltd.",
+   "industry": "Consumer Services",
+   "token": 502785
+  },
+  {
+   "symbol": "ULTRACEMCO",
+   "name": "UltraTech Cement Ltd.",
+   "industry": "Construction Materials",
+   "token": 2952193
+  },
+  {
+   "symbol": "UNIONBANK",
+   "name": "Union Bank of India",
+   "industry": "Financial Services",
+   "token": 2752769
+  },
+  {
+   "symbol": "VBL",
+   "name": "Varun Beverages Ltd.",
+   "industry": "Fast Moving Consumer Goods",
+   "token": 4843777
+  },
+  {
+   "symbol": "VAML",
+   "name": "Vedanta Aluminium Metal Ltd.",
+   "industry": "Metals & Mining",
+   "token": 192044545
+  },
+  {
+   "symbol": "VEDL",
+   "name": "Vedanta Ltd.",
+   "industry": "Metals & Mining",
+   "token": 784129
+  },
+  {
+   "symbol": "IDEA",
+   "name": "Vodafone Idea Ltd.",
+   "industry": "Telecommunication",
+   "token": 3677697
+  },
+  {
+   "symbol": "WIPRO",
+   "name": "Wipro Ltd.",
+   "industry": "Information Technology",
+   "token": 969473
+  },
+  {
+   "symbol": "ZYDUSLIFE",
+   "name": "Zydus Lifesciences Ltd.",
+   "industry": "Healthcare",
+   "token": 2029825
+  }
+ ]
+}
