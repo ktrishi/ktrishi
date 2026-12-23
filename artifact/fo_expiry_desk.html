@@ -1,5 +1,6 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <title>F&amp;O Expiry Desk</title>
+<meta name="claude:search" content="A dashboard that tracks where Nifty and Bank Nifty are likely to settle on each weekly and monthly expiry. It shows predicted ranges, option open interest, intraday trend, profit and loss by expiry and a track record of past calls. Styled as a dark-header finance desk with tabs, tables and charts.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500;6..72,600&family=Public+Sans:wght@400;500;600&display=swap">
 <style>
@@ -1943,7 +1944,8 @@ function trackRows(idx) {
   const last = lastLockPerExpiry(idx);
   return [...last.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([e, l]) => {
     const o = Object.values(S.outcomes).find(x => (x.idx || x.underlying) === idx && x.expiry === e), st = o ? o.settlement : null;
-    return { e, l, o, st, err: errP(l.centre, st), in68: inB(l.band68, st), in90: inB(l.band90, st), n: locksFor(idx, e).length };
+    const all = locksFor(idx, e), f = all[0]; // f = the first call, locked when the contract first entered the tracker
+    return { e, l, f, ferr: f ? errP(f.centre, st) : null, o, st, err: errP(l.centre, st), in68: inB(l.band68, st), in90: inB(l.band90, st), n: all.length };
   }).filter(r => r.o || r.e >= ist().date).slice(-14);
 }
 // the reset path of one settled expiry, with each call scored against the settlement
@@ -2077,10 +2079,10 @@ function drawTrail() {
 }
 function trackCard(u, tr) {
   if (!tr.length) return '';
-  return `<div class="card" style="margin-top:14px"><h3>Projected 68% and 90% ranges vs settlement</h3><div class="sub">Each expiry's last locked call with the upper and lower edge of both ranges. Settled expiries show where the index closed; open expiries show the latest projection.</div>
+  return `<div class="card" style="margin-top:14px"><h3>Projected 68% and 90% ranges vs settlement</h3><div class="sub">Each expiry's first call (hollow circle, locked when the contract entered the tracker) and last call (bar) with the upper and lower edge of both ranges for the last call. Settled expiries show where the index closed; open expiries show the latest projection.</div>
     <div class="chart-box"><canvas id="track-${u.name}" role="img" aria-label="${u.label} projected 68% and 90% ranges versus settlements"></canvas></div>
-    <div class="tw" style="margin-top:10px"><table class="resets"><thead><tr><th>Expiry</th><th class="r">Call</th><th class="r">68% lower–upper</th><th class="r">90% lower–upper</th><th class="r">Settled</th><th class="r">Error</th><th>Held</th><th class="r">Resets</th></tr></thead><tbody>
-    ${tr.slice().reverse().map(r => `<tr><td>${dlabel(r.e)}${r.o ? '' : ' <span class="pill p-info">open</span>'}</td><td class="r">${fmt(r.l.centre)}</td><td class="r">${bandTxt(r.l.band68)}</td><td class="r">${bandTxt(r.l.band90)}</td><td class="r">${r.o ? fmt(r.st) : '—'}</td><td class="r">${r.o ? sgn(r.err) : '—'}</td><td>${r.o ? heldPill(r.in68, '68') + ' ' + heldPill(r.in90, '90') : '<span class="mut">pending</span>'}</td><td class="r">${r.n}</td></tr>`).join('')}</tbody></table></div></div>`;
+    <div class="tw" style="margin-top:10px"><table class="resets"><thead><tr><th>Expiry</th><th class="r">First call</th><th class="r">Last call</th><th class="r">68% lower–upper</th><th class="r">90% lower–upper</th><th class="r">Settled</th><th class="r">Error</th><th>Held</th><th class="r">Resets</th></tr></thead><tbody>
+    ${tr.slice().reverse().map(r => `<tr><td>${dlabel(r.e)}${r.o ? '' : ' <span class="pill p-info">open</span>'}</td><td class="r">${r.f ? fmt(r.f.centre) : '—'}<small class="mut blk">${r.f ? dlabel(r.f.date).replace(/^\w+,? /, '') + ' ' + (r.f.slot || '') : ''}${r.ferr != null ? ' · ' + sgn(r.ferr) : ''}</small></td><td class="r">${fmt(r.l.centre)}</td><td class="r">${bandTxt(r.l.band68)}</td><td class="r">${bandTxt(r.l.band90)}</td><td class="r">${r.o ? fmt(r.st) : '—'}</td><td class="r">${r.o ? sgn(r.err) : '—'}</td><td>${r.o ? heldPill(r.in68, '68') + ' ' + heldPill(r.in90, '90') : '<span class="mut">pending</span>'}</td><td class="r">${r.n}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 function drawTrack() {
   if (typeof Chart === 'undefined') return;
@@ -2093,6 +2095,7 @@ function drawTrack() {
       { label: '90% range', data: rows.map(r => rng(r.l.band90)), backgroundColor: css('--band90'), borderColor: ce, borderWidth: 1, grouped: false, barPercentage: .4, order: 3 },
       { label: '68% range', data: rows.map(r => rng(r.l.band68)), backgroundColor: css('--band68'), borderColor: ce, borderWidth: 1, grouped: false, barPercentage: .4, order: 2 },
       { type: 'line', label: 'Predicted', data: rows.map(r => r.l.centre), borderColor: ce, backgroundColor: ce, showLine: false, pointRadius: 5, pointStyle: 'line', borderWidth: 3, order: 1 },
+      { type: 'line', label: 'First call', data: rows.map(r => r.f ? r.f.centre : null), borderColor: ce, backgroundColor: 'transparent', showLine: false, pointRadius: 5, pointStyle: 'circle', borderWidth: 2, order: 1 },
       { type: 'line', label: 'Futures-implied at lock', data: rows.map(r => r.l.forward ?? r.l.future), borderColor: css('--fwd'), backgroundColor: css('--fwd'), showLine: false, pointRadius: 4, pointStyle: 'triangle', order: 1 },
       { type: 'line', label: 'Settlement', data: rows.map(r => r.st), borderColor: css('--pe'), backgroundColor: css('--pe'), showLine: false, pointRadius: 7, pointStyle: 'rectRot', order: 0 }] },
       options: { responsive: true, maintainAspectRatio: false, animation: false, interaction: { mode: 'index', intersect: false },
