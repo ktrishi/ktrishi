@@ -77,7 +77,7 @@ node R/analyst/prep.js plan --latest W/dump/analyst/latest.json --spot 'NIFTY=<s
 - `CANDLES_FROM`: the first date of candles that step 3 needs.
 - `CACHE`: whether today's expiries and candles can be reused.
 - `EVENTS_VERIFIED` and `EVENT …` lines: the event list from the last run.
-- `QUOTE CALL 1` and `QUOTE CALL 2`: exactly what to quote.
+- `QUOTE CALL 1`, `QUOTE CALL 2` and, only in the last week before the monthly, `QUOTE CALL 3`: exactly what to quote.
 
 **If plan prints `NEED_EXPIRIES`:**
 1. In one message, call Kite `market` with `mode: "option_chain"`, `underlying` NIFTY and BANKNIFTY, `limit: 1`.

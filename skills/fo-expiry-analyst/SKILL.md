@@ -53,8 +53,8 @@ Only the analyst writes locks, outcomes, scores, post-mortems, weights and confi
 Follow `references/RUNBOOK.md` step by step. Clone the repo if it is not checked out. The run is built to use few tokens, because every model turn re-reads the whole conversation:
 0. **Afternoon quiet check:** `prep.js quiet` compares spots and VIX with the 09:40 lock. The run skips itself (with phone line `F&O 14:45 skipped: quiet market …`) when Nifty and Bank Nifty each moved less than 0.5% and VIX less than 10%, unless an expiry is due today or on the next session, or a high-impact event falls today. This saves about $0.80 on a quiet afternoon.
 1. **Read everything in one message:** Kite session and spot quote, the ArtifactData dumps (`out_dir`), and the `hist-*` documents.
-2. **Plan in one Bash call:** `run.js state` plus `prep.js plan`. These print the candle start date, the cached events and the exact two quote calls.
-3. **Fetch in one message:** the two quote calls, plus daily candles in the morning.
+2. **Plan in one Bash call:** `run.js state` plus `prep.js plan`. These print the candle start date, the cached events and the exact quote calls (two, or three in the last week before the monthly).
+3. **Fetch in one message:** every quote call the plan prints, plus daily candles in the morning.
 4. **Settle and build in one Bash call:** `run.js settle --state-out` (morning) and `prep.js build`, which writes `input.json` from the saved quote files with no hand transcription. Then write the settle batches.
 5. **Events in one message:** one news search with `limit: 3`. Official date checks only for new events; a full calendar refresh on Monday or once a week.
 6. **Lock:** `run.js lock --research research.json`, then write the batches.
