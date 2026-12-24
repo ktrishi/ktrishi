@@ -53,3 +53,12 @@ python3 buyhold.py build cons.jsonl stand.jsonl fund_rows.json
 
 `nifty100.json` is the universe with Kite instrument tokens (constituents as of 22 Dec 2026). Output
 files are data: keep them out of git.
+
+`consensus.py` feeds the dashboard's Broker consensus tab: each broker's latest call and target in the
+past 12 months for the 15 model-portfolio stocks, from Trendlyne's research-report pages (via Firecrawl),
+with the change in average target since the previous update. Refreshed on the 1st and 16th.
+
+```
+python3 consensus.py ops > ops.json                  # one Trendlyne page per stock
+python3 consensus.py build pages.jsonl prev.json consensus.json   # prev.json: last published file, or a missing path
+```

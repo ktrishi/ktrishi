@@ -54,5 +54,5 @@ projects:
     path: screener/buyhold.py
     artifact: https://claude.ai/artifact/N4sw4rMy7hPYUEqWNT9i2Y   # replaced the old screener dashboard at this link
     env: cloud         # prices live from Kite in the page; fundamentals via Firecrawl
-    schedule: weekly fundamentals refresh, Sunday 11:43 IST (scheduled task)
+    schedule: weekly fundamentals refresh, Sunday 11:43 IST; broker consensus 1st and 16th, 18:47 IST (scheduled tasks)
     priority: medium

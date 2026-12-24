@@ -114,3 +114,17 @@ if __name__ == "__main__":
     for name, f in list(globals().items()):
         if name.startswith("test_"):
             f(); print("ok", name)
+
+
+def test_consensus_latest_call_per_broker():
+    from datetime import date
+    import consensus
+    md = """| Summary | Date | Stock | Author | LTP | Target | Price at reco | Upside(%) | Type | Report |
+|  | 24 Dec 2026 | [X](u) | [Consensus Share Price Target](u) | 100.00 | 130.00 | - | 30 | [buy](u) | pdf |
+|  | 10 Sep 2026 | [X](u) | [Broker A](u) | 100.00 | 120.00 | 90 | 20 | Buy | pdf |
+|  | 07 Aug 2026 | [X](u) | [Broker A](u)<br>Target | 100.00 | 110.00 | 90 | 10 | Buy | pdf |
+|  | 01 Jun 2026 | [X](u) | [Broker B](u) | 100.00 | 95.00 | 90 | -5 | Sell | pdf |
+|  | 01 Jan 2025 | [X](u) | [Broker C](u) | 100.00 | 200.00 | 90 | 100 | Buy | pdf |"""
+    r = consensus.summarise("X", md, date(2026, 12, 24))
+    assert (r["brokers"], r["buy"], r["sell"]) == (2, 1, 1)  # A once (latest), B, C too old
+    assert r["avg_target"] == 107.5 and r["price"] == 100.0 and r["street_target"] == 130.0
