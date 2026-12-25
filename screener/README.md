@@ -22,6 +22,21 @@ export KITE_API_KEY=... KITE_ACCESS_TOKEN=...   # daily token; Kite historical d
 python screener/screener.py --top 25
 python screener/test_screener.py                # self-check, no network
 ```
+### Trader scan with kite-cli (no API key)
+
+Zerodha's [kite-cli](https://github.com/zerodha/kite-cli) signs in with your own Kite login, so the scan needs no
+Kite Connect API key. It only reads: market LTP (to find instrument tokens) and daily candles.
+
+```
+kite auth login                      # once a day; the session ends around 06:00 IST
+python screener/screener.py --source kite-cli --symbols portfolios --no-fundamentals
+```
+
+`--symbols portfolios` scans the 30 stocks in both model portfolios (`portfolios.json`); any comma list works too.
+It prints breakout, pre-breakout and pull-back setups with entry, stop, target and reward-to-risk (R:R >= 2 only),
+and writes every stock to `screen_<date>.csv`. Drop `--no-fundamentals` to apply the Screener.in quality gate as well.
+About 15 seconds for 30 stocks (Kite allows 3 historical calls a second).
+
 ### Using the NSE MCP (nse-bhavcopy) instead of Kite
 Claude calls the MCP, saves each JSON response to a file, then:
 ```
