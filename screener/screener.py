@@ -4,6 +4,7 @@ Data:  daily OHLCV from Kite Connect (historical API add-on needed), or CSVs (se
        Universe (Nifty 500 list) and delivery % from NSE public archives. Fundamentals from Screener.in pages.
 Usage: python screener.py --source kite --top 25
        python screener.py --ingest mcp_dump/*.json --csv-dir data/   (saved nse-bhavcopy MCP responses -> CSVs)
+       python screener.py --source kite-cli --symbols portfolios --no-fundamentals   (kite-cli session, no API key)
        python screener.py --source csv --csv-dir data/   (files: SYMBOL.csv with date,open,high,low,close,volume; NIFTY.csv as benchmark)
 Env:   KITE_API_KEY, KITE_ACCESS_TOKEN (never commit them).
 Not investment advice: a ranked shortlist with levels, for a human to review.
@@ -64,6 +65,34 @@ def kite_loader():
         time.sleep(0.35)  # Kite historical limit is 3 req/s
         rows = kite.historical_data(tokens[sym], frm, to, "day")
         return pd.DataFrame(rows).set_index("date") if rows else None
+    return load
+
+
+def kite_cli_loader(symbols, kite="kite"):
+    """Daily candles through Zerodha's kite-cli (read-only), signed in with `kite auth login`; no API key needed."""
+    import subprocess
+
+    def call(*args):
+        r = subprocess.run([kite, "--json", *args], capture_output=True, text=True, timeout=60)
+        if r.returncode:
+            sys.exit(f"kite {' '.join(args[:2])} failed: {r.stderr.strip() or r.stdout.strip()}\nRun `kite auth login` (or `kite doctor`) first.")
+        return json.loads(r.stdout)
+    quotes = call("market", "ltp", *[f"NSE:{s}" for s in symbols])
+    tokens = {k.split(":", 1)[1]: v["instrument_token"] for k, v in quotes.items()}
+    tokens["NIFTY"] = 256265  # NIFTY 50 index
+    frm, to = dt.date.today() - dt.timedelta(days=420), dt.date.today()
+
+    def load(sym):
+        if sym not in tokens:
+            return None
+        time.sleep(0.35)  # Kite historical limit is 3 req/s
+        rows = call("historical", "candles", "--instrument-token", str(tokens[sym]), "--interval", "day",
+                    "--from", f"{frm} 00:00:00", "--to", f"{to} 23:59:59")["candles"]
+        if not rows:
+            return None
+        df = pd.DataFrame([r[:6] for r in rows], columns=["date", "open", "high", "low", "close", "volume"])
+        df["date"] = pd.to_datetime(df["date"].str[:10])
+        return df.set_index("date")
     return load
 
 
@@ -313,10 +342,10 @@ def run(symbols, load, delivery=None, fund=None, industry=None):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--source", choices=["kite", "csv"], default="kite")
+    ap.add_argument("--source", choices=["kite", "kite-cli", "csv"], default="kite")
     ap.add_argument("--csv-dir", default="data")
     ap.add_argument("--universe", help="CSV with Symbol,Industry (default: NSE Nifty 500 list)")
-    ap.add_argument("--symbols", help="comma list, overrides universe")
+    ap.add_argument("--symbols", help="comma list, overrides universe; 'portfolios' = both model portfolios (portfolios.json)")
     ap.add_argument("--top", type=int, default=25)
     ap.add_argument("--no-delivery", action="store_true")
     ap.add_argument("--out", default="screen_{d}.csv")
@@ -326,10 +355,13 @@ def main():
 
     if a.ingest:
         sys.exit(f"ingested {ingest_mcp(a.ingest, a.csv_dir)} rows into {a.csv_dir}")
+    if a.symbols == "portfolios":
+        p = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "portfolios.json")))
+        a.symbols = ",".join(dict.fromkeys(p["first"] + p["aggressive"]))
     uni = load_universe(a.universe) if a.universe or not a.symbols else None
     syms = a.symbols.split(",") if a.symbols else uni["symbol"].tolist()
     industry = dict(zip(uni["symbol"], uni["industry"])) if uni is not None else {}
-    load = kite_loader() if a.source == "kite" else csv_loader(a.csv_dir)
+    load = kite_loader() if a.source == "kite" else kite_cli_loader(syms) if a.source == "kite-cli" else csv_loader(a.csv_dir)
     deliv = None if a.no_delivery else load_delivery()
     fund = None if a.no_fundamentals else load_fundamentals(syms)
     res = run(syms, load, deliv, fund, industry)

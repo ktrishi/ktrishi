@@ -128,3 +128,24 @@ def test_consensus_latest_call_per_broker():
     r = consensus.summarise("X", md, date(2026, 12, 24))
     assert (r["brokers"], r["buy"], r["sell"]) == (2, 1, 1)  # A once (latest), B, C too old
     assert r["avg_target"] == 107.5 and r["price"] == 100.0 and r["street_target"] == 130.0
+
+
+def test_kite_cli_loader_reads_cli_json(tmp_path):
+    """A stand-in `kite` that answers in kite-cli's --json shapes (see its tests/fixtures/cli-output)."""
+    import os, stat
+    fake = tmp_path / "kite"
+    fake.write_text("""#!/usr/bin/env python3
+import json, sys
+a = sys.argv[1:]
+if a[1:3] == ["market", "ltp"]:
+    print(json.dumps({i: {"instrument_token": 408065, "last_price": 100} for i in a[3:]}))
+else:
+    print(json.dumps({"candles": [["2026-12-%02dT00:00:00+0530" % d, 1, 2, 0.5, 1.5, 10] for d in (22, 23, 24)]}))
+""")
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    import screener
+    load = screener.kite_cli_loader(["INFY"], kite=str(fake))
+    df = load("INFY")
+    assert list(df.columns) == ["open", "high", "low", "close", "volume"] and len(df) == 3
+    assert str(df.index[-1].date()) == "2026-12-24" and df["close"].iloc[-1] == 1.5
+    assert load("NOPE") is None and load("NIFTY") is not None
