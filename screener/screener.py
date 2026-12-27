@@ -5,6 +5,7 @@ Data:  daily OHLCV from Kite Connect (historical API add-on needed), or CSVs (se
 Usage: python screener.py --source kite --top 25
        python screener.py --ingest mcp_dump/*.json --csv-dir data/   (saved nse-bhavcopy MCP responses -> CSVs)
        python screener.py --source kite-cli --symbols portfolios --no-fundamentals   (kite-cli session, no API key)
+       python screener.py --source kite-cli --symbols portfolios --no-fundamentals --terminal   (live Kite-style view)
        python screener.py --source csv --csv-dir data/   (files: SYMBOL.csv with date,open,high,low,close,volume; NIFTY.csv as benchmark)
 Env:   KITE_API_KEY, KITE_ACCESS_TOKEN (never commit them).
 Not investment advice: a ranked shortlist with levels, for a human to review.
@@ -68,15 +69,18 @@ def kite_loader():
     return load
 
 
+def kite_cli(*args, kite="kite"):
+    """One read-only kite-cli call, JSON out. Exits with the CLI's error (usually an expired session)."""
+    import subprocess
+    r = subprocess.run([kite, "--json", *args], capture_output=True, text=True, timeout=60)
+    if r.returncode:
+        sys.exit(f"kite {' '.join(args[:2])} failed: {r.stderr.strip() or r.stdout.strip()}\nRun `kite auth login` (or `kite doctor`) first.")
+    return json.loads(r.stdout)
+
+
 def kite_cli_loader(symbols, kite="kite"):
     """Daily candles through Zerodha's kite-cli (read-only), signed in with `kite auth login`; no API key needed."""
-    import subprocess
-
-    def call(*args):
-        r = subprocess.run([kite, "--json", *args], capture_output=True, text=True, timeout=60)
-        if r.returncode:
-            sys.exit(f"kite {' '.join(args[:2])} failed: {r.stderr.strip() or r.stdout.strip()}\nRun `kite auth login` (or `kite doctor`) first.")
-        return json.loads(r.stdout)
+    call = lambda *args: kite_cli(*args, kite=kite)
     quotes = call("market", "ltp", *[f"NSE:{s}" for s in symbols])
     tokens = {k.split(":", 1)[1]: v["instrument_token"] for k, v in quotes.items()}
     tokens["NIFTY"] = 256265  # NIFTY 50 index
@@ -350,6 +354,8 @@ def main():
     ap.add_argument("--no-delivery", action="store_true")
     ap.add_argument("--out", default="screen_{d}.csv")
     ap.add_argument("--no-fundamentals", action="store_true")
+    ap.add_argument("--terminal", type=int, nargs="?", const=15, metavar="SECONDS",
+                    help="live terminal view (needs --source kite-cli): refresh prices every SECONDS (default 15)")
     ap.add_argument("--ingest", nargs="+", metavar="JSON", help="merge saved NSE MCP responses into --csv-dir and exit")
     a = ap.parse_args()
 
@@ -358,16 +364,26 @@ def main():
     if a.symbols == "portfolios":
         p = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "portfolios.json")))
         a.symbols = ",".join(dict.fromkeys(p["first"] + p["aggressive"]))
+    if a.terminal is not None and a.source != "kite-cli":
+        sys.exit("--terminal needs --source kite-cli (live prices come from your kite-cli session).")
     uni = load_universe(a.universe) if a.universe or not a.symbols else None
     syms = a.symbols.split(",") if a.symbols else uni["symbol"].tolist()
     industry = dict(zip(uni["symbol"], uni["industry"])) if uni is not None else {}
     load = kite_loader() if a.source == "kite" else kite_cli_loader(syms) if a.source == "kite-cli" else csv_loader(a.csv_dir)
     deliv = None if a.no_delivery else load_delivery()
     fund = None if a.no_fundamentals else load_fundamentals(syms)
-    res = run(syms, load, deliv, fund, industry)
+
+    def scan():
+        res = run(syms, load, deliv, fund, industry)
+        if not res.empty:
+            res.to_csv(a.out.format(d=dt.date.today().isoformat()))
+        return res
+    res = scan()
     if res.empty:
         sys.exit("Nothing passed the liquidity/data gates.")
-    res.to_csv(a.out.format(d=dt.date.today().isoformat()))
+    if a.terminal is not None:
+        import terminal
+        return terminal.watch(res, scan, max(a.terminal, 5))  # Kite allows 1 quote request a second
     actionable = res[res["setup"].isin(["BREAKOUT", "PRE-BREAKOUT", "PULLBACK"]) & (res["rr"] >= 2)]
     pd.set_option("display.width", 200)
     cols = ["setup", "score", "close", "entry", "stop", "target", "risk_pct", "rr", "rs_rank", "trend_pts", "vol_x", "rsi"]
