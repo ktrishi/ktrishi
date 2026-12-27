@@ -182,3 +182,15 @@ print(json.dumps({i: {"instrument_token": 1, "last_price": px[i][0], "ohlc": {"c
     aaa = next(l for l in out.splitlines() if l.startswith("AAA"))
     assert "+1.00%" in aaa and "TRIGGERED" in aaa and "-1.0%" in aaa  # entry is 1% below LTP
     assert "-10.00%" in out and "-0.99%" in out.splitlines()[0]  # BBB change, Nifty change
+
+    import json  # dashboard file: valid JSON (no NaN), live status, scan close when no quotes
+    path = str(tmp_path / "dash.json")
+    terminal.save_dashboard(res, path, q)
+    d = json.loads(open(path).read(), parse_constant=lambda c: (_ for _ in ()).throw(ValueError(c)))
+    assert d["kind"] == "screener-scan" and d["prices"] == "live"
+    aaa = next(r for r in d["rows"] if r["symbol"] == "AAA")
+    assert aaa["status"] == "TRIGGERED" and aaa["price"] == 101 and aaa["rr"] == 2.0
+    assert next(r for r in d["rows"] if r["symbol"] == "BBB")["entry"] is None
+    terminal.save_dashboard(res, path)
+    d = json.load(open(path))
+    assert d["prices"] == "scan close" and next(r for r in d["rows"] if r["symbol"] == "AAA")["status"] == ""

@@ -52,6 +52,17 @@ Prices refresh with one `kite market ohlc` call; levels come from daily candles 
 rewrites the CSV. Outside 09:15-15:30 IST the header says the market is closed and prices are the last traded ones.
 If the Kite session expires mid-day the screen keeps the last prices and says so: run `kite auth login` in another window.
 
+**Dashboard Entry timing tab.** Add `--dashboard` to any run to also write `dashboard_scan.json` (or `--dashboard FILE`):
+each stock's setup, entry, stop, target, R:R, distance to entry and status. On the Buy/Hold/Sell dashboard, open
+the Entry timing tab, pick the file and press Save; the next save replaces it. A plain run uses the scan close for status;
+with `--terminal` the file is rewritten on every price refresh, so it carries the live status. It informs when to place a
+tranche only: the dashboard's buy/hold/sell ratings never read it.
+
+```
+python screener/screener.py --source kite-cli --symbols portfolios --no-fundamentals --dashboard
+python screener/screener.py --source kite-cli --symbols portfolios --no-fundamentals --terminal --dashboard
+```
+
 ### Using the NSE MCP (nse-bhavcopy) instead of Kite
 Claude calls the MCP, saves each JSON response to a file, then:
 ```
