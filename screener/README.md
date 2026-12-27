@@ -37,6 +37,21 @@ It prints breakout, pre-breakout and pull-back setups with entry, stop, target a
 and writes every stock to `screen_<date>.csv`. Drop `--no-fundamentals` to apply the Screener.in quality gate as well.
 About 15 seconds for 30 stocks (Kite allows 3 historical calls a second).
 
+**Terminal mode** keeps the scan on screen as a live, Kite-style watchlist (PowerShell or any terminal):
+
+```
+python screener/screener.py --source kite-cli --symbols portfolios --no-fundamentals --terminal      # refresh every 15 s
+python screener/screener.py --source kite-cli --symbols portfolios --no-fundamentals --terminal 30   # every 30 s
+```
+
+Each row shows LTP and day change (green/red), the setup, entry, stop, target, R:R, how far price is from the entry,
+and a live status: `TRIGGERED` (pre-breakout price at or above its buy-stop), `AT ENTRY` (within 1% of a
+breakout/pull-back entry), `STOP HIT` or `TARGET HIT`. Nifty 50 and its change sit in the header.
+Keys: `s` sort (score, R:R, change, nearest to entry), `f` filter (all, R:R >= 2 setups), `r` rescan, `q` quit.
+Prices refresh with one `kite market ohlc` call; levels come from daily candles and change only on `r`, which also
+rewrites the CSV. Outside 09:15-15:30 IST the header says the market is closed and prices are the last traded ones.
+If the Kite session expires mid-day the screen keeps the last prices and says so: run `kite auth login` in another window.
+
 ### Using the NSE MCP (nse-bhavcopy) instead of Kite
 Claude calls the MCP, saves each JSON response to a file, then:
 ```

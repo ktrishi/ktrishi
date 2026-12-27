@@ -149,3 +149,36 @@ else:
     assert list(df.columns) == ["open", "high", "low", "close", "volume"] and len(df) == 3
     assert str(df.index[-1].date()) == "2026-12-24" and df["close"].iloc[-1] == 1.5
     assert load("NOPE") is None and load("NIFTY") is not None
+
+
+def test_terminal_status_and_frame(tmp_path):
+    """Terminal view: live status rules, and one screen drawn from a stand-in `kite market ohlc`."""
+    import stat, terminal
+    nan = float("nan")
+    assert terminal.status("PRE-BREAKOUT", 101, 100, 95, 110) == "TRIGGERED"
+    assert terminal.status("PRE-BREAKOUT", 99, 100, 95, 110) == ""
+    assert terminal.status("PULLBACK", 94, 100, 95, 110) == "STOP HIT"
+    assert terminal.status("BREAKOUT", 111, 100, 95, 110) == "TARGET HIT"
+    assert terminal.status("PULLBACK", 100.5, 100, 95, nan) == "AT ENTRY"
+    assert terminal.status("WATCH", 100, nan, nan, nan) == ""
+
+    fake = tmp_path / "kite"  # answers like kite-cli's tests/fixtures/cli-output/json-ohlc.stdout
+    fake.write_text("""#!/usr/bin/env python3
+import json, sys
+px = {"NSE:NIFTY 50": (24000, 24240), "NSE:AAA": (101, 100), "NSE:BBB": (90, 100)}
+print(json.dumps({i: {"instrument_token": 1, "last_price": px[i][0], "ohlc": {"close": px[i][1]}} for i in sys.argv[4:]}))
+""")
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    q = terminal.quotes(["AAA", "BBB"], kite=str(fake))
+    assert q == {"NIFTY 50": (24000, 24240), "AAA": (101, 100), "BBB": (90, 100)}
+    res = pd.DataFrame([
+        dict(symbol="AAA", close=99.0, setup="PRE-BREAKOUT", score=80.0, entry=100.0, stop=95.0, target=110.0, rr=2.0),
+        dict(symbol="BBB", close=95.0, setup="WATCH", score=90.0, entry=nan, stop=nan, target=nan, rr=nan),
+    ]).set_index("symbol")
+    assert [r["sym"] for r in terminal.rows(res, q)] == ["BBB", "AAA"]  # by score
+    assert [r["sym"] for r in terminal.rows(res, q, sort="rr")] == ["AAA", "BBB"]  # NaN last
+    assert [r["sym"] for r in terminal.rows(res, q, filt="setups")] == ["AAA"]
+    out = terminal.frame(res, q, color=False)
+    aaa = next(l for l in out.splitlines() if l.startswith("AAA"))
+    assert "+1.00%" in aaa and "TRIGGERED" in aaa and "-1.0%" in aaa  # entry is 1% below LTP
+    assert "-10.00%" in out and "-0.99%" in out.splitlines()[0]  # BBB change, Nifty change
