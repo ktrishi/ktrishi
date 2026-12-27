@@ -1,2 +1,4 @@
 __pycache__/
 run_screener.bat
+dashboard_scan.json
+dashboard_scan.json.tmp

@@ -4,7 +4,7 @@ Run:  python screener/screener.py --source kite-cli --symbols portfolios --no-fu
 Keys: s sort, f filter, r rescan (re-reads daily candles, rewrites the CSV), q quit.
 Read-only: one `kite market ohlc` call per refresh, never an order.
 """
-import datetime as dt, math, os, sys, time
+import datetime as dt, json, math, os, sys, time
 from screener import kite_cli
 
 SETUPS = ("BREAKOUT", "PRE-BREAKOUT", "PULLBACK")
@@ -49,6 +49,21 @@ def rows(res, q, sort="score", filt="all"):
     return sorted(out, key=key)
 
 
+def save_dashboard(res, path, q=None):
+    """Write the scan for the dashboard's Entry timing tab. With live quotes (terminal mode) the status uses them;
+    otherwise it uses the scan close. Written to a temp file first, so a half-written file is never picked up."""
+    now = dt.datetime.now(IST).isoformat(timespec="seconds")
+    clean = lambda v: None if v is None or (isinstance(v, float) and math.isnan(v)) else round(float(v), 2)
+    out = {"kind": "screener-scan", "scanned_at": res.attrs.get("scanned_at", now), "prices_at": now if q else res.attrs.get("scanned_at", now),
+           "prices": "live" if q else "scan close",
+           "rows": [dict(symbol=r["sym"], setup=r["setup"], status=r["status"], price=clean(r["ltp"]), entry=clean(r["entry"]),
+                         stop=clean(r["stop"]), target=clean(r["target"]), rr=clean(r["rr"]), to_entry=clean(r["to_entry"]),
+                         score=clean(r["score"])) for r in rows(res, q or {})]}
+    with open(path + ".tmp", "w") as f:
+        json.dump(out, f, indent=1)
+    os.replace(path + ".tmp", path)
+
+
 def frame(res, q, sort="score", filt="all", note="", color=True):
     """One screen as text (pure: tested without a terminal)."""
     c = (lambda code, s: f"{code}{s}{OFF}") if color else (lambda code, s: s)
@@ -90,7 +105,7 @@ def keys(timeout):
     return sys.stdin.read(1).lower() if r else ""
 
 
-def watch(res, rescan, every=15, kite="kite"):
+def watch(res, rescan, every=15, kite="kite", dashboard=None):
     if os.name == "nt":
         os.system("")  # turns on ANSI colours in the Windows console
     cbreak = None
@@ -105,6 +120,8 @@ def watch(res, rescan, every=15, kite="kite"):
                 due = time.time() + every
                 try:
                     q, note = quotes(list(res.index), kite), f"refresh every {every}s"
+                    if dashboard:
+                        save_dashboard(res, dashboard, q)
                 except SystemExit as e:  # expired session mid-day: keep the last prices on screen
                     note = f"{str(e).splitlines()[0]} - showing last prices"
             sys.stdout.write("\x1b[H\x1b[2J" + frame(res, q, sort, filt, note) + "\n")

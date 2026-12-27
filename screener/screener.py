@@ -356,6 +356,8 @@ def main():
     ap.add_argument("--no-fundamentals", action="store_true")
     ap.add_argument("--terminal", type=int, nargs="?", const=15, metavar="SECONDS",
                     help="live terminal view (needs --source kite-cli): refresh prices every SECONDS (default 15)")
+    ap.add_argument("--dashboard", nargs="?", const="dashboard_scan.json", metavar="FILE",
+                    help="also write the scan for the dashboard's Entry timing tab (default dashboard_scan.json)")
     ap.add_argument("--ingest", nargs="+", metavar="JSON", help="merge saved NSE MCP responses into --csv-dir and exit")
     a = ap.parse_args()
 
@@ -377,13 +379,17 @@ def main():
         res = run(syms, load, deliv, fund, industry)
         if not res.empty:
             res.to_csv(a.out.format(d=dt.date.today().isoformat()))
+            if a.dashboard:
+                import terminal
+                res.attrs["scanned_at"] = dt.datetime.now(terminal.IST).isoformat(timespec="seconds")
+                terminal.save_dashboard(res, a.dashboard)
         return res
     res = scan()
     if res.empty:
         sys.exit("Nothing passed the liquidity/data gates.")
     if a.terminal is not None:
         import terminal
-        return terminal.watch(res, scan, max(a.terminal, 5))  # Kite allows 1 quote request a second
+        return terminal.watch(res, scan, max(a.terminal, 5), dashboard=a.dashboard)  # Kite allows 1 quote request a second
     actionable = res[res["setup"].isin(["BREAKOUT", "PRE-BREAKOUT", "PULLBACK"]) & (res["rr"] >= 2)]
     pd.set_option("display.width", 200)
     cols = ["setup", "score", "close", "entry", "stop", "target", "risk_pct", "rr", "rs_rank", "trend_pts", "vol_x", "rsi"]
