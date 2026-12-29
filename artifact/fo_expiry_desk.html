@@ -103,6 +103,8 @@ button.lad-row:hover { background: var(--surface2); }
 /* weekly = blue, monthly (and next monthly) = amber, wherever a contract is listed */
 .kw { --kc: var(--info); } .km { --kc: var(--accent); }
 .kd { color: var(--kc); font-weight: 600; } .kd::before, .tbsel button::before { content: '\25CF\00a0'; color: var(--kc); }
+.lad-row.kw, .lad-row.km { border-left: 4px solid var(--kc); } .lad-lab b { color: var(--kc); }
+.tbsel button.kw, .tbsel button.km { border-bottom: 3px solid var(--kc); }
 .lad-row.on { background: var(--surface2); box-shadow: inset 3px 0 0 var(--accent); }
 .lad-row.axis { border-top: 0; padding-block: 0 4px; }
 .lad-lab b, .lad-val b { display: block; font-size: 14px; } .lad-lab small, .lad-val small { color: var(--muted); font-size: 11.5px; }
@@ -1365,7 +1367,7 @@ function gaugesCard(now) {
     ${rows.map(({ u, p }) => { const m = p.mkt, o = p.mktOpen, y = mktPrev(p, now.date), d = tradingDaysLeft(now.date, p.expiry), mpD = (m.maxPain - p.spot) / p.spot * 100;
       const oo = o && o.hm !== now.hm ? o : null, since = [oo ? `${mdelta(m.maxPain, o.maxPain)} since ${o.hm}` : '', y ? `${mdelta(m.maxPain, y.maxPain)} vs ${dlabel(y.date).split(' ').slice(1).join(' ')}` : ''].filter(Boolean).join(' · ');
       const pSince = [oo ? `${mdelta(m.pcrOi, o.pcrOi, 1)} since ${o.hm}` : '', y ? `${mdelta(m.pcrOi, y.pcrOi, 1)} vs prev day` : ''].filter(Boolean).join(' · ');
-      return `<tr><td><b>${esc(u.label)} ${KIND[p.kind]}</b><small class="mut blk">${dlabel(p.expiry)} · ${d === 0 ? 'expires today' : d + ' day' + (d === 1 ? '' : 's')}</small></td>
+      return `<tr><td><b>${esc(u.label)} <span class="kd ${kcls(p.kind)}">${KIND[p.kind]}</span></b><small class="mut blk">${dlabel(p.expiry)} · ${d === 0 ? 'expires today' : d + ' day' + (d === 1 ? '' : 's')}</small></td>
         <td class="r"><b>${fmt(m.maxPain)}</b><small class="mut blk">${mpD >= 0 ? '+' : ''}${mpD.toFixed(2)}% vs spot${since ? '<br>' + since : ''}</small></td>
         <td class="r"><b>${m.pcrOi == null ? '—' : m.pcrOi.toFixed(2)}</b>${pcrGauge(m.pcrOi, { open: oo ? o.pcrOi : null, prev: y ? y.pcrOi : null }, 150)}<small class="mut blk">${esc(pcrRead(m.pcrOi))}${pSince ? '<br>' + pSince : ''}</small></td>
         <td class="r">${m.pcrVol == null ? '—' : m.pcrVol.toFixed(2)}<small class="mut blk">today's trading</small></td>
@@ -1624,7 +1626,7 @@ function ladderView(u, now, selKey) {
   return `<section class="card ladder"><h3>${u.label}: every expiry on one scale</h3>
     <div class="sub">Black mark = expected settlement. Gold band = 68% range (gold numbers below each bar); faint band = 90% range (grey numbers above). Dashed line = spot ${fmt(spot)}. Click a row to see that expiry in detail below.</div>
     <div class="lad-wrap"><div class="lad-row axis"><span></span><span class="lad-axis">${ticks.map(t => `<span style="left:${pos(t)}%">${fmt(t)}</span>`).join('')}</span><span></span></div>
-    ${rows.map(({ p, pr }) => { const d = tradingDaysLeft(now.date, p.expiry); return `<button type="button" class="lad-row${p.key === selKey ? ' on' : ''}" data-key="${p.key}" aria-pressed="${p.key === selKey}">
+    ${rows.map(({ p, pr }) => { const d = tradingDaysLeft(now.date, p.expiry); return `<button type="button" class="lad-row ${kcls(p.kind)}${p.key === selKey ? ' on' : ''}" data-key="${p.key}" aria-pressed="${p.key === selKey}">
       <span class="lad-lab"><b>${dlabel(p.expiry)}</b><small><span class="kd ${kcls(p.kind)}">${KIND[p.kind]}</span> · ${d === 0 ? 'expires today' : d + ' trading day' + (d === 1 ? '' : 's')}</small></span>
       <span class="lad-bar${pr.band90 ? ' lab' : ''}">${pr.band90 ? `<i class="l90" style="left:${pos(pr.band90[0])}%;width:${pos(pr.band90[1]) - pos(pr.band90[0])}%"></i><i class="l68" style="left:${pos(pr.band68[0])}%;width:${pos(pr.band68[1]) - pos(pr.band68[0])}%"></i><i class="l50" style="left:${pos(band50(pr.band68)[0])}%;width:${pos(band50(pr.band68)[1]) - pos(band50(pr.band68)[0])}%"></i>
         <span class="le le90" style="left:${clamp(pos(pr.band90[0]), 4, 96)}%">${fmt(pr.band90[0])}</span><span class="le le90" style="left:${clamp(pos(pr.band90[1]), 4, 96)}%">${fmt(pr.band90[1])}</span>
@@ -1669,7 +1671,7 @@ function panelView(p, now) {
   ${stale ? `<div class="banner">This data is from ${tlabel(p.dataMs)} IST, more than 10 minutes old. Press Refresh.</div>` : ''}
   <section class="hero">
     <div class="hero-main">
-      <div class="eyebrow">${esc(p.label)} ${KIND[p.kind]} contract</div>
+      <div class="eyebrow">${esc(p.label)} <span class="kd ${kcls(p.kind)}">${KIND[p.kind]}</span> contract</div>
       <div class="xchips"><span class="xchip hot">Expiry ${dlabel(p.expiry)}</span><span class="xchip">${tdl === 0 ? 'Expires today' : tdl + ' trading day' + (tdl === 1 ? '' : 's') + ' left'}</span><span class="xchip">Spot ${fmt(p.spot)}</span></div>
       <div class="hero-num">${fmt(pr.centre)}</div>
       <div class="hero-sub"><span>Expected settlement</span><span class="delta">${delta >= 0 ? '+' : ''}${delta.toFixed(2)}% vs spot</span>
