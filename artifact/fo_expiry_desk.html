@@ -213,7 +213,7 @@ footer { color: var(--muted); font-size: 12px; padding-block: 18px; }
 .legend-k { display: flex; gap: 10px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 6px 0 0; } .legend-k .rc { cursor: default; }
 .pcrg { display: block; max-width: 100%; } .pcr-big { font-size: 34px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
 </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js" integrity="sha384-dug+JxfBvklEQdJ4AYuBBAIScUz0bVN73xpy273gcAwHjb3qI0fXmuYNaNfdyYJG" crossorigin="anonymous"></script>
 
 <header class="mast">
   <div class="wrap">
@@ -1053,13 +1053,18 @@ async function refreshUnderlying(u, now) {
   const chains = {};
   for (const exp of new Set(Object.values(exps))) {
     const ch = exp === monthly ? mch : await chainFor(u, exp);
+    // the next-month contract must be priced off its own future: extrapolating the nearer month's basis blows up as that expiry nears
+    const own = exp === exps.monthly2 ? ch.future : null;
+    if (exp === exps.monthly2 && !own) { delete exps.monthly2; continue; }
     const rows = ch.strikes.filter(s => s.strike >= lo && s.strike <= hi);
-    const ids = []; for (const s of rows) { if (s.call) ids.push(s.call.id); if (s.put) ids.push(s.put.id); }
+    const ids = []; for (const s of rows) { if (s.call) ids.push(s.call.id); if (s.put) ids.push(s.put.id); } if (own) ids.push(own.id);
     const quotes = ids.length ? await kite({ mode: 'quote', instruments: ids.slice(0, 500) }) : {};
     const options = [];
     // last traded prices only, as the analyst transcribes them
     for (const s of rows) for (const [leg, type] of [['call', 'CE'], ['put', 'PE']]) if (s[leg] && quotes[s[leg].id]) options.push({ strike: +s.strike, type, ...parseQuote(quotes[s[leg].id]), bid: null, ask: null });
-    chains[exp] = { expiry: exp, futExpiry: futExp, takenMs: Date.now(), spot, future: fut, options };
+    const ownLtp = own && quotes[own.id] ? parseQuote(quotes[own.id]).ltp : null;
+    if (own && !(ownLtp > 0)) { delete exps.monthly2; continue; }
+    chains[exp] = { expiry: exp, futExpiry: own ? own.expiry_date || exp : futExp, takenMs: Date.now(), spot, future: own ? ownLtp : fut, options };
   }
   for (const kind of u.kinds) {
     const exp = exps[kind], snap = chains[exp], key = `${u.name}-${kind}`;
@@ -1084,8 +1089,8 @@ async function refreshUnderlying(u, now) {
     try { bands = { ...tradeBands({ rows: [...wide.values()].sort((a, b) => a.strike - b.strike), F: sig.forward, T: yearFrac(snap.takenMs, exp), tdays: tradingDaysFrac(snap.takenMs, exp), closes, highEvent, idx: u.name, cfg: S.config, paper: paperRecord(S.tradescores, u.name) }), highEvent, eventsMs: S.analyst ? S.analyst.runMs || null : null }; }
     catch (e) { bands = { error: 'could not compute trade bands: ' + (e && e.message || e) }; }
     const panel = {
-      key, underlying: u.name, label: u.label, kind, expiry: exp, futExpiry: futExp, dataMs: Date.now(), spotTs: spotTs ? String(spotTs) : null,
-      spot, future: fut, vix, bucket, signals: { forward: sig.forward, maxPain: sig.maxPain, supports: sig.supports, resistances: sig.resistances, wallCentre: sig.wallCentre,
+      key, underlying: u.name, label: u.label, kind, expiry: exp, futExpiry: snap.futExpiry, dataMs: Date.now(), spotTs: spotTs ? String(spotTs) : null,
+      spot, future: snap.future, vix, bucket, signals: { forward: sig.forward, maxPain: sig.maxPain, supports: sig.supports, resistances: sig.resistances, wallCentre: sig.wallCentre,
         pcrTotal: sig.pcrTotal, pcrAtm: sig.pcrAtm, atmIv: sig.atmIv, sigma: sig.sigma, gammaPin: sig.gammaPin, pivot: sig.pivot, momentum: sig.momentum, quality: sig.quality, centres: sig.centres },
       pred, oi: { strikes, ce: strikes.map(k => ce[k] || 0), pe: strikes.map(k => pe[k] || 0),
         ...(() => { const m = (t, f) => { const o = Object.fromEntries(sigSnap.options.filter(x => x.type === t).map(x => [x.strike, x[f] || 0])); return strikes.map(k => o[k] || 0); };
@@ -1446,11 +1451,9 @@ async function importPnl(file) {
   const st = $('#pnl-msg'); if (!file) return;
   try {
     let rows;
-    if (/\.xlsx?$/i.test(file.name)) {
-      if (typeof XLSX === 'undefined') await new Promise((ok, no) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; sc.onload = ok; sc.onerror = () => no(new Error('could not load the spreadsheet reader')); document.head.appendChild(sc); });
-      const wb = XLSX.read(await file.arrayBuffer(), { type: 'array' }); rows = [];
-      for (const n of wb.SheetNames) rows.push(...XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: '' }));
-    } else rows = parseCsv(await file.text());
+    // CSV only: the Excel reader available from allowed CDNs (xlsx 0.18.5) has known security holes.
+    if (!/\.csv$/i.test(file.name)) { st.textContent = 'Please import the P&L as a CSV file: download it as CSV from Console, or open the Excel file and save it as CSV.'; return; }
+    rows = parseCsv(await file.text());
     const r = readConsolePnl(rows);
     if (!r.count) { st.textContent = 'No F&O contract rows with a Realized P&L column were found in that file. Use Console → Reports → P&L → F&O.'; return; }
     const typed = ($('#pnl-asof') || {}).value, prev = ist(Date.now() - 864e5).date, asOf = typed || r.asOf || prev;
@@ -1501,7 +1504,7 @@ function pnlView() {
     <div class="card s12"><h3>Data and history</h3>
       <p class="note">Kite only reports today and carried positions, not history. This tab saves each day’s mark-to-market per contract while the page is open (09:20 onwards, so open it once after 15:30) and adds them up per expiry. ${dates.length ? `Captured ${dates.length} day${dates.length > 1 ? 's' : ''}, ${esc(dlabel(dates[0]))} to ${esc(dlabel(dates[dates.length - 1]))}.` : 'No days captured yet.'}${gaps.length ? ` No capture on ${gaps.length} weekday${gaps.length > 1 ? 's' : ''} since: ${esc(gaps.slice(-8).map(dlabel).join(', '))}${gaps.length > 8 ? ' …' : ''} (exchange holidays also show here).` : ''}</p>
       <p class="note"><b>History from 1 April:</b> download Console → Reports → P&amp;L → F&amp;O for 1 Apr 2026 to today (CSV or Excel) and import it. Its contract-wise figures (realised plus unrealised to the report’s end date) replace Kite’s up to that date, and Kite’s daily marks after it are added on top. Import it again whenever you want a clean reconciliation. ${S.pnlImpMs ? `Last import ${esc(dtlabel(S.pnlImpMs))} IST, ${Object.keys(S.pnlImp).length} contracts.` : ''}</p>
-      <p><label class="note">Report ends on <input id="pnl-asof" type="date"></label> <input id="pnl-file" type="file" accept=".csv,.xlsx,.xls"> <span id="pnl-msg" class="note"></span></p>
+      <p><label class="note">Report ends on <input id="pnl-asof" type="date"></label> <input id="pnl-file" type="file" accept=".csv"> <span id="pnl-msg" class="note"></span></p>
       <p class="note">All figures are gross: brokerage, STT, exchange fees and GST are not deducted. Expiry-day marks use the last traded price, which can differ slightly from the exchange settlement price.</p></div>
   </div>`;
 }

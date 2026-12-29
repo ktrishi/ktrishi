@@ -21,6 +21,7 @@ function quoteFile(plan, file, call, dropPrefix) {
     if (call === 2) { data[idx.future] = { last_price: idx.spot * 1.0037 }; data[idx.spotSymbol] = { last_price: idx.spot }; }
     for (const g of idx.contracts.filter(g => g.call === call && g.prefix !== dropPrefix)) {
       const T = eng.yearFrac(NOW, g.expiry);
+      if (g.future) data[g.future] = { last_price: idx.spot * 1.0075 }; // the next month's own future
       for (let k = g.lo; k <= g.hi; k += idx.step) for (const ty of ['CE', 'PE'])
         data[`${g.prefix}${k}${ty}`] = { last_price: Math.max(0.05, Math.round(eng.b76(idx.spot, k, T, 0.15, ty) / 0.05) * 0.05), oi: 1000 + k % 700 };
     }
@@ -133,4 +134,18 @@ test('in the last week before the monthly both indices plan a next-month contrac
     assert.deepEqual([m2.expiry, m2.call, m2.prefix], ['2027-01-26', 3, `NFO:${name}27JAN`]);
   }
   assert.match(txt, /QUOTE CALL 3: mode "quote", \d+ instruments/);
+});
+
+test('next-month contract is priced off its own future, so its forward is not extrapolated from the nearer month', () => {
+  const d = tmp(), pf = path.join(d, 'plan.json'), now = Date.UTC(2026, 11, 28, 4, 12); // 1 day before the monthly: the old ratio was about 28x
+  run([PREP, 'plan', '--expiries', EXP, '--spot', 'NIFTY=25200,BANKNIFTY=63000', '--now', String(now), '--out', pf]);
+  const plan = JSON.parse(fs.readFileSync(pf, 'utf8'));
+  for (const c of [1, 2, 3]) quoteFile(plan, path.join(d, `q${c}.json`), c);
+  const inp = path.join(d, 'input.json');
+  run([PREP, 'build', '--plan', pf, '--quotes', [1, 2, 3].map(c => `${d}/q${c}.json`).join(','), '--slot', '09:40', '--now', String(now), '--out', inp]);
+  const input = JSON.parse(fs.readFileSync(inp, 'utf8')), m2 = input.chains.find(c => c.idx === 'NIFTY' && c.kind === 'monthly2'), m1 = input.chains.find(c => c.idx === 'NIFTY' && c.kind === 'monthly');
+  assert.equal(m2.futExpiry, m2.expiry); assert.ok(Math.abs(m2.future - 25200 * 1.0075) < 1e-6);
+  assert.equal(m1.futExpiry, '2026-12-29');
+  const fwd = eng.computeSignals({ expiry: m2.expiry, futExpiry: m2.futExpiry, takenMs: m2.takenMs, spot: m2.spot, future: m2.future, options: m2.rows.flatMap(r => [{ strike: r.strike, type: 'CE', ltp: r.ce_ltp, oi: r.ce_oi }, { strike: r.strike, type: 'PE', ltp: r.pe_ltp, oi: r.pe_oi }]) }, null, null, null).forward;
+  assert.equal(fwd, m2.future);
 });
