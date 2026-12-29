@@ -64,7 +64,8 @@ function planCmd(o) {
     for (const g of byExp.values()) {
       g.lo = Math.ceil(s * (1 - g.window) / u.step) * u.step; g.hi = Math.floor(s * (1 + g.window) / u.step) * u.step;
       g.instruments = 2 * ((g.hi - g.lo) / u.step + 1);
-      if (g.kinds.includes('monthly2')) { g.future = futFor(u.name, g.expiry); g.instruments += 1; } // priced off its own future, never the nearer month's
+      // after the current monthly (next-month contract, or a weekly beyond it): priced off its own month's monthly future, never the nearer month's
+      if (g.expiry > c.monthly) { const me = c.live.filter(e => e.slice(0, 7) === g.expiry.slice(0, 7)).pop(); g.future = futFor(u.name, me); g.futExpiry = me; (idx.nextFutures = idx.nextFutures || []).includes(g.future) || idx.nextFutures.push(g.future); }
       // Nifty weeklies in quote call 1; the two current monthlies in call 2; next-month contracts (last week before the monthly) in call 3, to stay under 500
       g.call = g.kinds.includes('monthly2') ? 3 : u.name === 'NIFTY' && !g.kinds.includes('monthly') ? 1 : 2;
       idx.contracts.push(g);
@@ -75,12 +76,12 @@ function planCmd(o) {
     console.log(`NEED_EXPIRIES ${need.join(' ')}: call Kite market option_chain (limit 1) for each, then rerun plan with --expiries 'NIFTY=d1,d2,...;BANKNIFTY=d1,...'`);
     process.exit(5);
   }
-  const extras = [...Object.values(plan.indices).map(i => i.future), ...eng.UNDERLYINGS.map(u => u.spot), 'NSE:INDIA VIX'];
+  const extras = [...Object.values(plan.indices).map(i => i.future), ...eng.UNDERLYINGS.map(u => u.spot), 'NSE:INDIA VIX', ...Object.values(plan.indices).flatMap(i => i.nextFutures || [])];
   for (const call of [1, 2, 3]) {
     const lines = []; let n = call === 2 ? extras.length : 0;
     if (call === 3 && !Object.values(plan.indices).some(i => i.contracts.some(g => g.call === 3))) continue;
     for (const [name, idx] of Object.entries(plan.indices)) for (const g of idx.contracts.filter(g => g.call === call)) {
-      lines.push(`  ${g.prefix}<strike>CE and ${g.prefix}<strike>PE for strikes ${g.lo} to ${g.hi} step ${idx.step}${g.future ? `, plus ${g.future}` : ''} (${g.instruments}) - ${name} ${g.kinds.join('+')} ${g.expiry}`);
+      lines.push(`  ${g.prefix}<strike>CE and ${g.prefix}<strike>PE for strikes ${g.lo} to ${g.hi} step ${idx.step} (${g.instruments}) - ${name} ${g.kinds.join('+')} ${g.expiry}`);
       n += g.instruments;
     }
     if (call === 2) lines.push(`  plus ${extras.join(', ')} (${extras.length})`);
@@ -133,7 +134,7 @@ function buildCmd(o) {
       if (rows.length < 10) { problems.push(`MISSING ${g.prefix}: only ${rows.length} strikes came back - check the prefix with one option_chain call and re-quote that expiry`); continue; }
       const gf = g.future ? (q[g.future] ? +q[g.future].last_price : null) : fut;
       if (!(gf > 0)) { problems.push(`MISSING ${g.future} in the quote files`); continue; }
-      for (const kind of g.kinds) chains.push({ idx: name, kind, expiry: g.expiry, futExpiry: g.future ? g.expiry : idx.monthly, takenMs: nowMs, spot, future: gf, vix, step: idx.step,
+      for (const kind of g.kinds) chains.push({ idx: name, kind, expiry: g.expiry, futExpiry: g.futExpiry || idx.monthly, takenMs: nowMs, spot, future: gf, vix, step: idx.step,
         prevHLC: h ? h.prevHLC : null, close3: h ? h.close3 : null, rows });
       summary.push(`${name} ${g.kinds.join('+')} ${g.expiry}: ${rows.length} strikes ${rows[0].strike}-${rows[rows.length - 1].strike}, spot ${spot}, fut ${gf}`);
     }

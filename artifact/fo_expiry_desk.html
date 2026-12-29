@@ -1050,12 +1050,17 @@ async function refreshUnderlying(u, now) {
   const closes = closesFor(S.hist, u.name, now.date);
   // ±7% for trade bands (wings sit well outside the money); signals still use ±3%, exactly as the analyst
   const lo = spot * 0.93, hi = spot * 1.07;
-  const chains = {};
+  const chains = {}, futCh = {};
   for (const exp of new Set(Object.values(exps))) {
     const ch = exp === monthly ? mch : await chainFor(u, exp);
-    // the next-month contract must be priced off its own future: extrapolating the nearer month's basis blows up as that expiry nears
-    const own = exp === exps.monthly2 ? ch.future : null;
-    if (exp === exps.monthly2 && !own) { delete exps.monthly2; continue; }
+    // an expiry after the current monthly (the next-month contract, or a weekly beyond it) is priced off the future of its own month's
+    // monthly: extrapolating the nearer month's basis blows up (x30 or more) as that expiry nears. No such future = no contract, not a wrong number.
+    let own = null; const drop = () => { for (const k of Object.keys(exps)) if (exps[k] === exp) delete exps[k]; };
+    if (exp > monthly) {
+      const me = live.filter(e => e.slice(0, 7) === exp.slice(0, 7)).pop();
+      try { own = (me === exp ? ch : (futCh[me] = futCh[me] || await chainFor(u, me))).future; } catch (e) { own = null; }
+      if (!own) { drop(); continue; }
+    }
     const rows = ch.strikes.filter(s => s.strike >= lo && s.strike <= hi);
     const ids = []; for (const s of rows) { if (s.call) ids.push(s.call.id); if (s.put) ids.push(s.put.id); } if (own) ids.push(own.id);
     const quotes = ids.length ? await kite({ mode: 'quote', instruments: ids.slice(0, 500) }) : {};
@@ -1063,7 +1068,7 @@ async function refreshUnderlying(u, now) {
     // last traded prices only, as the analyst transcribes them
     for (const s of rows) for (const [leg, type] of [['call', 'CE'], ['put', 'PE']]) if (s[leg] && quotes[s[leg].id]) options.push({ strike: +s.strike, type, ...parseQuote(quotes[s[leg].id]), bid: null, ask: null });
     const ownLtp = own && quotes[own.id] ? parseQuote(quotes[own.id]).ltp : null;
-    if (own && !(ownLtp > 0)) { delete exps.monthly2; continue; }
+    if (own && !(ownLtp > 0)) { drop(); continue; }
     chains[exp] = { expiry: exp, futExpiry: own ? own.expiry_date || exp : futExp, takenMs: Date.now(), spot, future: own ? ownLtp : fut, options };
   }
   for (const kind of u.kinds) {
