@@ -2093,12 +2093,20 @@ function drawTrail() {
     }
   }
 }
+const ptsTxt = x => x == null || !isFinite(x) ? '—' : (x > 0 ? '+' : x < 0 ? '−' : '') + Math.round(Math.abs(x)).toLocaleString('en-IN') + ' pts';
+// how far the first call landed from the settlement, against the last call, over the settled expiries shown
+function firstCallSummary(tr) {
+  const d = tr.filter(r => r.o && r.f && r.ferr != null && r.err != null);
+  if (!d.length) return '';
+  const avg = xs => xs.reduce((a, b) => a + b, 0) / xs.length, better = d.filter(r => Math.abs(r.err) < Math.abs(r.ferr)).length;
+  return `<div class="sub"><b>First call vs settlement, ${d.length} settled expiries:</b> the first call missed by ${avg(d.map(r => Math.abs(r.f.centre - r.st))).toLocaleString('en-IN', { maximumFractionDigits: 0 })} pts on average (${avg(d.map(r => Math.abs(r.ferr))).toFixed(2)}%), the last call by ${avg(d.map(r => Math.abs(r.l.centre - r.st))).toLocaleString('en-IN', { maximumFractionDigits: 0 })} pts (${avg(d.map(r => Math.abs(r.err))).toFixed(2)}%). The last call was closer in ${better} of ${d.length}. Miss = call − settlement.</div>`;
+}
 function trackCard(u, tr) {
   if (!tr.length) return '';
   return `<div class="card" style="margin-top:14px"><h3>Projected 68% and 90% ranges vs settlement</h3><div class="sub">Each expiry's first call (hollow circle, locked when the contract entered the tracker) and last call (bar) with the upper and lower edge of both ranges for the last call. Settled expiries show where the index closed; open expiries show the latest projection.</div>
     <div class="chart-box"><canvas id="track-${u.name}" role="img" aria-label="${u.label} projected 68% and 90% ranges versus settlements"></canvas></div>
-    <div class="tw" style="margin-top:10px"><table class="resets"><thead><tr><th>Expiry</th><th class="r">First call</th><th class="r">Last call</th><th class="r">68% lower–upper</th><th class="r">90% lower–upper</th><th class="r">Settled</th><th class="r">Error</th><th>Held</th><th class="r">Resets</th></tr></thead><tbody>
-    ${tr.slice().reverse().map(r => `<tr><td>${dlabel(r.e)}${r.o ? '' : ' <span class="pill p-info">open</span>'}</td><td class="r">${r.f ? fmt(r.f.centre) : '—'}<small class="mut blk">${r.f ? dlabel(r.f.date).replace(/^\w+,? /, '') + ' ' + (r.f.slot || '') : ''}${r.ferr != null ? ' · ' + sgn(r.ferr) : ''}</small></td><td class="r">${fmt(r.l.centre)}</td><td class="r">${bandTxt(r.l.band68)}</td><td class="r">${bandTxt(r.l.band90)}</td><td class="r">${r.o ? fmt(r.st) : '—'}</td><td class="r">${r.o ? sgn(r.err) : '—'}</td><td>${r.o ? heldPill(r.in68, '68') + ' ' + heldPill(r.in90, '90') : '<span class="mut">pending</span>'}</td><td class="r">${r.n}</td></tr>`).join('')}</tbody></table></div></div>`;
+    ${firstCallSummary(tr)}<div class="tw" style="margin-top:10px"><table class="resets"><thead><tr><th>Expiry</th><th class="r">First call</th><th class="r">Last call</th><th class="r">68% lower–upper</th><th class="r">90% lower–upper</th><th class="r">Settled</th><th class="r">Error</th><th class="r">First call miss</th><th>Held</th><th class="r">Resets</th></tr></thead><tbody>
+    ${tr.slice().reverse().map(r => `<tr><td>${dlabel(r.e)}${r.o ? '' : ' <span class="pill p-info">open</span>'}</td><td class="r">${r.f ? fmt(r.f.centre) : '—'}<small class="mut blk">${r.f ? dlabel(r.f.date).replace(/^\w+,? /, '') + ' ' + (r.f.slot || '') : ''}${r.ferr != null ? ' · ' + sgn(r.ferr) : ''}</small></td><td class="r">${fmt(r.l.centre)}</td><td class="r">${bandTxt(r.l.band68)}</td><td class="r">${bandTxt(r.l.band90)}</td><td class="r">${r.o ? fmt(r.st) : '—'}</td><td class="r">${r.o ? sgn(r.err) : '—'}</td><td class="r nw">${r.o && r.f ? ptsTxt(r.f.centre - r.st) + '<small class="blk">' + sgn(r.ferr) + '</small>' : '—'}</td><td>${r.o ? heldPill(r.in68, '68')  + ' ' + heldPill(r.in90, '90') : '<span class="mut">pending</span>'}</td><td class="r">${r.n}</td></tr>`).join('')}</tbody></table></div></div>`;
 }
 function drawTrack() {
   if (typeof Chart === 'undefined') return;
