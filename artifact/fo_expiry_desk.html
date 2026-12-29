@@ -100,6 +100,9 @@ main { padding-block: 18px 40px; }
 .ladder { margin-bottom: 16px; }
 .lad-row { display: grid; grid-template-columns: 170px minmax(0, 1fr) 150px; gap: 14px; align-items: center; width: 100%; background: transparent; border: 0; border-top: 1px solid var(--line); padding: 9px 8px; text-align: left; color: var(--ink); border-radius: 0; }
 button.lad-row:hover { background: var(--surface2); }
+/* weekly = blue, monthly (and next monthly) = amber, wherever a contract is listed */
+.kw { --kc: var(--info); } .km { --kc: var(--accent); }
+.kd { color: var(--kc); font-weight: 600; } .kd::before, .tbsel button::before { content: '\25CF\00a0'; color: var(--kc); }
 .lad-row.on { background: var(--surface2); box-shadow: inset 3px 0 0 var(--accent); }
 .lad-row.axis { border-top: 0; padding-block: 0 4px; }
 .lad-lab b, .lad-val b { display: block; font-size: 14px; } .lad-lab small, .lad-val small { color: var(--muted); font-size: 11.5px; }
@@ -1426,6 +1429,7 @@ function drawIntraday() {
 }
 
 // ---------- rendering
+const kcls = k => /^monthly/.test(k) ? 'km' : 'kw';
 const KIND = { weekly: 'current weekly', weekly2: 'next weekly', weekly3: 'third weekly', monthly: 'monthly', monthly2: 'next monthly' };
 const BUCKET = { gt5: '6+ trading days', '2to5': '2–5 trading days', le1: 'expiry day / 1 day' };
 const NAMES = { forward: 'Futures-implied', max_pain: 'Max pain', wall_centre: 'OI walls', gamma_pin: 'Gamma pin', pcr: 'PCR tilt', momentum: 'Momentum', pivot: 'Pivot' };
@@ -1621,7 +1625,7 @@ function ladderView(u, now, selKey) {
     <div class="sub">Black mark = expected settlement. Gold band = 68% range (gold numbers below each bar); faint band = 90% range (grey numbers above). Dashed line = spot ${fmt(spot)}. Click a row to see that expiry in detail below.</div>
     <div class="lad-wrap"><div class="lad-row axis"><span></span><span class="lad-axis">${ticks.map(t => `<span style="left:${pos(t)}%">${fmt(t)}</span>`).join('')}</span><span></span></div>
     ${rows.map(({ p, pr }) => { const d = tradingDaysLeft(now.date, p.expiry); return `<button type="button" class="lad-row${p.key === selKey ? ' on' : ''}" data-key="${p.key}" aria-pressed="${p.key === selKey}">
-      <span class="lad-lab"><b>${dlabel(p.expiry)}</b><small>${KIND[p.kind]} · ${d === 0 ? 'expires today' : d + ' trading day' + (d === 1 ? '' : 's')}</small></span>
+      <span class="lad-lab"><b>${dlabel(p.expiry)}</b><small><span class="kd ${kcls(p.kind)}">${KIND[p.kind]}</span> · ${d === 0 ? 'expires today' : d + ' trading day' + (d === 1 ? '' : 's')}</small></span>
       <span class="lad-bar${pr.band90 ? ' lab' : ''}">${pr.band90 ? `<i class="l90" style="left:${pos(pr.band90[0])}%;width:${pos(pr.band90[1]) - pos(pr.band90[0])}%"></i><i class="l68" style="left:${pos(pr.band68[0])}%;width:${pos(pr.band68[1]) - pos(pr.band68[0])}%"></i><i class="l50" style="left:${pos(band50(pr.band68)[0])}%;width:${pos(band50(pr.band68)[1]) - pos(band50(pr.band68)[0])}%"></i>
         <span class="le le90" style="left:${clamp(pos(pr.band90[0]), 4, 96)}%">${fmt(pr.band90[0])}</span><span class="le le90" style="left:${clamp(pos(pr.band90[1]), 4, 96)}%">${fmt(pr.band90[1])}</span>
         <span class="le le68" style="left:${clamp(pos(pr.band68[0]), 4, 96)}%">${fmt(pr.band68[0])}</span><span class="le le68" style="left:${clamp(pos(pr.band68[1]), 4, 96)}%">${fmt(pr.band68[1])}</span>` : ''}
@@ -1801,7 +1805,7 @@ function edgeText(b) {
 function tbSelector() {
   const rows = bandPanels();
   if (!S.tbSel || !rows.some(r => r.p.key === S.tbSel)) S.tbSel = rows.length ? rows[0].p.key : null;
-  return rows.length ? `<div class="seg tbsel" data-tbsel>${rows.map(r => `<button data-k="${esc(r.p.key)}" aria-pressed="${r.p.key === S.tbSel}">${esc(r.u.label)} ${esc(KIND[r.kind].replace(' weekly', ' wk'))} · ${dlabel(r.p.expiry)}</button>`).join('')}</div>` : '';
+  return rows.length ? `<div class="seg tbsel" data-tbsel>${rows.map(r => `<button class="${kcls(r.kind)}" data-k="${esc(r.p.key)}" aria-pressed="${r.p.key === S.tbSel}">${esc(r.u.label)} ${esc(KIND[r.kind].replace(' weekly', ' wk'))} · ${dlabel(r.p.expiry)}</button>`).join('')}</div>` : '';
 }
 const CAVEAT = 'Priced at last traded prices from the chain; check the live bid/ask before acting, and size so the 3σ loss is money you can lose. A statistical edge, not a guarantee: one bad week can take several good weeks of profit.';
 function todayView() {
