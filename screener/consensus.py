@@ -1,7 +1,7 @@
-"""Broker consensus for the model portfolio, from Trendlyne research-report pages.
+"""Broker consensus for both model portfolios (first 15, then the aggressive one's other 15), from Trendlyne research-report pages.
 
 CLI:
-  consensus.py ops                       -> Firecrawl batch ops (JSON) for the held stocks
+  consensus.py ops                       -> Firecrawl batch ops (JSON) for the 30 held stocks
   consensus.py build pages.jsonl prev.json out.json
      pages.jsonl: Firecrawl batch export (one op per line, tag = symbol with & as _)
      prev.json:   last published dataset (or a missing path) so changes since then show
@@ -19,6 +19,15 @@ PAGES = {
     "TRENT": "1412/TRENT/trent-ltd", "UNIONBANK": "1447/UNIONBANK/union-bank-of-india",
     "BHARTIARTL": "187/BHARTIARTL/bharti-airtel-ltd", "M&M": "807/M&M/mahindra-mahindra-ltd",
     "BEL": "175/BEL/bharat-electronics-ltd",
+    # aggressive portfolio, the 15 stocks not already above (25 Dec 2026)
+    "PFC": "1026/PFC/power-finance-corporation-ltd", "POLYCAB": "139599/POLYCAB/polycab-india-ltd",
+    "SHRIRAMFIN": "1288/SHRIRAMFIN/shriram-finance-ltd", "APLAPOLLO": "91/APLAPOLLO/apl-apollo-tubes-ltd",
+    "HYUNDAI": "2710663/HYUNDAI/hyundai-motor-india-ltd", "LGEINDIA": "3280897/LGEINDIA/lg-electronics-india-ltd",
+    "GODREJPROP": "478/GODREJPROP/godrej-properties-ltd", "LTF": "777/LTF/l-t-finance-ltd",
+    "HINDALCO": "549/HINDALCO/hindalco-industries-ltd", "CUMMINSIND": "297/CUMMINSIND/cummins-india-ltd",
+    "ENRIN": "3145560/ENRIN/siemens-energy-india-ltd", "AXISBANK": "140/AXISBANK/axis-bank-ltd",
+    "DIXON": "60393/DIXON/dixon-technologies-india-ltd", "SBIN": "1193/SBIN/state-bank-of-india",
+    "MARUTI": "842/MARUTI/maruti-suzuki-india-ltd",
 }
 MAX_AGE = 365  # days: a call older than this no longer counts
 TOP = 10       # most recent brokers per stock

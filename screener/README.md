@@ -55,7 +55,7 @@ python3 buyhold.py build cons.jsonl stand.jsonl fund_rows.json
 files are data: keep them out of git.
 
 `consensus.py` feeds the dashboard's Broker consensus tab: each broker's latest call and target in the
-past 12 months for the 15 model-portfolio stocks, from Trendlyne's research-report pages (via Firecrawl),
+past 12 months for the 30 stocks across both model portfolios (the first portfolio's 15, then the aggressive portfolio's other 15), from Trendlyne's research-report pages (via Firecrawl),
 with the change in average target since the previous update. Refreshed on the 1st and 16th.
 
 ```
