@@ -59,7 +59,7 @@ function lockCmd() {
     const bucket = eng.dteBucket(eng.ist(input.nowMs).date, chain.expiry);
     const ws = state.weights && state.weights[`${chain.idx}-${bucket}`];
     const key = `${chain.idx}-${chain.kind}`;
-    const prev = prevLocks.filter(l => l.key === key && l.expiry === chain.expiry).sort((a, b) => a.madeAt - b.madeAt).pop() || null;
+    const prev = prevLocks.filter(l => l.key === key && l.expiry === chain.expiry && !l.excluded).sort((a, b) => a.madeAt - b.madeAt).pop() || null;
     const lock = buildLock({ chain, nowMs: input.nowMs, weights: ws || null, cfg, overlay: (input.overlays || {})[key], events: input.events, prevLock: prev, slot: input.slot, htmlPath: HTML });
     made.push(lock);
   }

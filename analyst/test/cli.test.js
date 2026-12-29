@@ -28,6 +28,16 @@ test('lock command writes locks, analyst/latest and a run log', () => {
   assert.ok(batch.find(w => w.collection === 'runs'));
 });
 
+test('lock ignores an excluded earlier lock when it looks for the previous call', () => {
+  const d = tmp(), ch = sampleChain(loadEngine(HTML));
+  const bad = { key: 'NIFTY-monthly', idx: 'NIFTY', expiry: ch.expiry, madeAt: ch.takenMs - 864e5, centre: 99999, supports: [], resistances: [], pcrAtm: 1, excluded: true };
+  fs.writeFileSync(path.join(d, 'input.json'), JSON.stringify({ nowMs: ch.takenMs, slot: '09:40', chains: [ch], overlays: {}, events: [], notes: '' }));
+  fs.writeFileSync(path.join(d, 'state.json'), JSON.stringify({ versions: {}, locks: [bad] }));
+  execFileSync('node', [RUN, 'lock', '--input', path.join(d, 'input.json'), '--state', path.join(d, 'state.json'), '--out', d]);
+  const lock = JSON.parse(fs.readFileSync(path.join(d, 'batch-1.json'), 'utf8')).map(e => ({ ...e, data: JSON.parse(fs.readFileSync(e.file_path, 'utf8')) })).find(w => w.collection === 'locks');
+  assert.equal(lock.data.reason, 'first prediction of the series');
+});
+
 test('settle command writes outcome, scores, post-mortem and weights', () => {
   const d = tmp(), eng = loadEngine(HTML), ch = sampleChain(eng);
   const { buildLock, DEFAULT_CONFIG } = require('../engine');

@@ -1063,7 +1063,7 @@ async function refreshUnderlying(u, now) {
     let own = null; const drop = () => { for (const k of Object.keys(exps)) if (exps[k] === exp) delete exps[k]; };
     if (exp > monthly) {
       const me = live.filter(e => e.slice(0, 7) === exp.slice(0, 7)).pop();
-      try { own = (me === exp ? ch : (futCh[me] = futCh[me] || await chainFor(u, me))).future; } catch (e) { own = null; }
+      try { own = (me === exp ? ch : (futCh[me] = futCh[me] || await chainFor(u, me))).future; } catch (e) { throw { code: 'future_fetch', message: `Could not read the ${me} future (${(e && e.message) || e}); kept the last good panels` }; } // an error is not 'no future': keep the old panels and show it
       if (!own) { drop(); continue; }
     }
     const rows = ch.strikes.filter(s => s.strike >= lo && s.strike <= hi);
