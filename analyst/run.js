@@ -107,8 +107,9 @@ function settleCmd() {
   const due = settleDue(locks, outcomes, candles, now);
   const touched = new Set(), outcomeWrites = [];
   for (const d of due) {
+    // a lock flagged excluded (built on a bad input) is neither scored nor learned from
     // a contract is renamed as nearer weeklies expire (weekly2 -> weekly), so one expiry's resets can carry two kinds: keep them together
-    const L = locks.filter(l => (l.idx || l.underlying) === d.idx && l.expiry === d.expiry).map(l => ({ idx: d.idx, id: l.id || `${l.key}-${l.expiry}-${l.date}-${String(l.slot || '').replace(':', '')}`, ...l }));
+    const L = locks.filter(l => (l.idx || l.underlying) === d.idx && l.expiry === d.expiry && !l.excluded).map(l => ({ idx: d.idx, id: l.id || `${l.key}-${l.expiry}-${l.date}-${String(l.slot || '').replace(':', '')}`, ...l }));
     // the outcome marks an expiry as settled, so it is written last: a failed batch leaves the expiry to be retried
     outcomeWrites.push(w('outcomes', `${d.idx}-${d.expiry}`, { idx: d.idx, underlying: d.idx, expiry: d.expiry, settlement: d.settlement, settledMs: nowMs }, versions));
     for (const l of L) { const s = scoreLock(l, d.settlement); if (!scores.some(x => x.id === s.id)) scores.push(s); if (!EXISTING.has('scores/' + s.id)) writes.push(w('scores', s.id, s, versions)); }

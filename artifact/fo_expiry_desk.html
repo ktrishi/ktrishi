@@ -978,7 +978,7 @@ async function loadStore() {
   for (const d of await dbAll('pnl')) { if (d.id === 'imp') { S.pnlImp = d.r || {}; S.pnlImpMs = d.savedMs || null; S.pnlImpAsOf = d.v === 2 ? d.asOf : null; } else if (d.id.startsWith('k-')) S.pnlDays[d.date] = d; }
   for (const d of await dbAll('diary')) S.diary[d.id] = d;
   S.tradescores = await dbAll('tradescores');
-  for (const d of await dbAll('locks')) S.locks[d.id] = d;
+  for (const d of await dbAll('locks')) if (!d.excluded) S.locks[d.id] = d; // excluded = built on a bad input, kept in the database but not shown or scored
   for (const d of await dbAll('outcomes')) S.outcomes[d.id] = d;
   for (const d of await dbAll('weights')) S.weights[d.id] = d;
   for (const d of await dbAll('scores')) (S.scores = S.scores || {})[d.id] = d;
